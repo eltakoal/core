@@ -2,6 +2,7 @@
 
 from typing import override
 
+from enocean_async import DeviceAddress, DeviceType, Gateway, Observable, Observation
 from enocean_async.address import Address
 from enocean_async.protocol.erp1.telegram import ERP1Telegram
 import probatio
@@ -11,9 +12,17 @@ from homeassistant.components.binary_sensor import (
     PLATFORM_SCHEMA as BINARY_SENSOR_PLATFORM_SCHEMA,
     BinarySensorDeviceClass,
     BinarySensorEntity,
+    BinarySensorEntityDescription,
 )
 from homeassistant.config_entries import ConfigSubentry
-from homeassistant.const import CONF_DEVICE_CLASS, CONF_ID, CONF_NAME, Platform
+from homeassistant.const import (
+    CONF_DEVICE_CLASS,
+    CONF_ID,
+    CONF_NAME,
+    STATE_OFF,
+    STATE_ON,
+    Platform,
+)
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
@@ -21,6 +30,7 @@ from homeassistant.helpers.entity_platform import (
     AddConfigEntryEntitiesCallback,
     AddEntitiesCallback,
 )
+from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.helpers.typing import ConfigType, DiscoveryInfoType
 
 from . import EnOceanConfigEntry
@@ -30,12 +40,20 @@ from .const import (
     SIGNAL_DEVICE_ADDED,
     SUBENTRY_TYPE_DEVICE,
 )
-from .entity import EnOceanEntity, combine_hex
+from .entity import EnOceanEntity, EnOceanObservedEntity, combine_hex, device_address
 from .yaml_import import async_import_yaml_device
 
 DEFAULT_NAME = "EnOcean binary sensor"
 DEPENDENCIES = ["enocean"]
 EVENT_BUTTON_PRESSED = "button_pressed"
+
+# The binary sensors of the devices the library decodes, by what the library observes
+OBSERVED_BINARY_SENSORS = {
+    Observable.WATER_DETECTED: BinarySensorEntityDescription(
+        key=Observable.WATER_DETECTED.value,
+        device_class=BinarySensorDeviceClass.MOISTURE,
+    ),
+}
 
 PLATFORM_SCHEMA = BINARY_SENSOR_PLATFORM_SCHEMA.extend(
     {
@@ -75,22 +93,43 @@ async def async_setup_entry(
     """Set up the binary sensors of the configured devices."""
     added_subentry_ids: set[str] = set()
 
+    gateway = config_entry.runtime_data
+
     @callback
     def async_add_device(subentry: ConfigSubentry) -> None:
-        """Add the binary sensor of a rocker switch, unless it was added before."""
+        """Add the binary sensors of a device, unless they were added before."""
         if subentry.subentry_id in added_subentry_ids:
             return
         added_subentry_ids.add(subentry.subentry_id)
-        if subentry.data[CONF_DEVICE_TYPE_ID] != DEVICE_TYPE_ROCKER_SWITCH:
+        if subentry.data[CONF_DEVICE_TYPE_ID] == DEVICE_TYPE_ROCKER_SWITCH:
+            device_class = subentry.data.get(CONF_DEVICE_CLASS)
+            async_add_entities(
+                [
+                    EnOceanBinarySensor(
+                        Address(subentry.data[CONF_ID]).bytelist,
+                        subentry.title,
+                        BinarySensorDeviceClass(device_class) if device_class else None,
+                    )
+                ],
+                config_subentry_id=subentry.subentry_id,
+            )
             return
-        device_class = subentry.data.get(CONF_DEVICE_CLASS)
+        address = device_address(subentry.data[CONF_ID])
+        if (device_spec := gateway.device_spec(address)) is None:
+            return
         async_add_entities(
             [
-                EnOceanBinarySensor(
-                    Address(subentry.data[CONF_ID]).bytelist,
+                EnOceanObservedBinarySensor(
+                    gateway,
+                    address,
+                    device_spec.device_type,
                     subentry.title,
-                    BinarySensorDeviceClass(device_class) if device_class else None,
+                    entity.id,
+                    observable,
                 )
+                for entity in device_spec.entities
+                for observable in entity.observables
+                if observable in OBSERVED_BINARY_SENSORS
             ],
             config_subentry_id=subentry.subentry_id,
         )
@@ -172,3 +211,37 @@ class EnOceanBinarySensor(EnOceanEntity, BinarySensorEntity):
                 "onoff": self.onoff,
             },
         )
+
+
+class EnOceanObservedBinarySensor(
+    EnOceanObservedEntity, BinarySensorEntity, RestoreEntity
+):
+    """A two-state value of a device the enocean-async library decodes."""
+
+    def __init__(
+        self,
+        gateway: Gateway,
+        address: DeviceAddress,
+        device_type: DeviceType,
+        device_name: str,
+        entity_key: str,
+        observable: Observable,
+    ) -> None:
+        """Initialize the binary sensor."""
+        super().__init__(gateway, address, device_type, device_name, entity_key)
+        self.entity_description = OBSERVED_BINARY_SENSORS[observable]
+        self._observable = observable
+
+    @override
+    async def async_added_to_hass(self) -> None:
+        """Restore the last state: a device may send only when its state changes."""
+        last_state = await self.async_get_last_state()
+        if last_state is not None and last_state.state in (STATE_ON, STATE_OFF):
+            self._attr_is_on = last_state.state == STATE_ON
+        await super().async_added_to_hass()
+
+    @override
+    def _update_from_observation(self, observation: Observation) -> None:
+        """Take the value the observation has for this binary sensor."""
+        if (value := observation.values.get(self._observable)) is not None:
+            self._attr_is_on = bool(value)

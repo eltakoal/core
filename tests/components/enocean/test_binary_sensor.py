@@ -4,11 +4,15 @@ from types import MappingProxyType
 from typing import Any
 from unittest.mock import Mock, patch
 
-from enocean_async import EURID
+from enocean_async import EURID, Observable, Observation, ObservationSource
 from enocean_async.protocol.erp1.rorg import RORG
 from enocean_async.protocol.erp1.telegram import ERP1Telegram
 import pytest
-from pytest_homeassistant.common import MockConfigEntry, async_capture_events
+from pytest_homeassistant.common import (
+    MockConfigEntry,
+    async_capture_events,
+    mock_restore_cache,
+)
 
 from homeassistant.components.binary_sensor import DOMAIN as BINARY_SENSOR_DOMAIN
 from homeassistant.components.enocean import DOMAIN
@@ -16,6 +20,7 @@ from homeassistant.components.enocean.const import (
     CONF_DEVICE_TYPE_ID,
     DEVICE_TYPE_ROCKER_SWITCH,
     SUBENTRY_TYPE_DEVICE,
+    WATER_SENSOR_DEVICE_TYPES,
 )
 from homeassistant.config_entries import (
     SOURCE_IGNORE,
@@ -27,9 +32,17 @@ from homeassistant.const import (
     CONF_DEVICE,
     CONF_DEVICE_CLASS,
     CONF_ID,
+    STATE_OFF,
+    STATE_ON,
+    STATE_UNAVAILABLE,
+    STATE_UNKNOWN,
 )
-from homeassistant.core import HomeAssistant
-from homeassistant.helpers import entity_registry as er, issue_registry as ir
+from homeassistant.core import HomeAssistant, State
+from homeassistant.helpers import (
+    device_registry as dr,
+    entity_registry as er,
+    issue_registry as ir,
+)
 from homeassistant.setup import async_setup_component
 
 from . import TelegramReceiver
@@ -466,3 +479,212 @@ async def test_device_added_while_the_platforms_are_set_up(
     assert hass.states.async_entity_ids(BINARY_SENSOR_DOMAIN) == [
         "binary_sensor.button"
     ]
+
+
+WATER_SENSOR = "binary_sensor.water_sensor_moisture"
+
+
+async def _setup_water_sensor(
+    hass: HomeAssistant, device_type_id: str = "ELTAKO/FWS81"
+) -> MockConfigEntry:
+    """Set up a gateway with a stored water sensor."""
+    config_entry = _config_entry(_stored_device(device_type_id, "Water sensor"))
+    config_entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+    return config_entry
+
+
+async def _observe(
+    hass: HomeAssistant, mock_gateway: Mock, observation: Observation
+) -> None:
+    """Let the library report what it observed."""
+    mock_gateway.add_observation_callback.call_args.args[0](observation)
+    await hass.async_block_till_done()
+
+
+def _water(detected: bool, device: str = DEVICE_ADDRESS) -> Observation:
+    """Return what the library reports for a water sensor."""
+    return Observation(
+        device=EURID(device),
+        entity="water_detected",
+        values={Observable.WATER_DETECTED: detected},
+    )
+
+
+def _connection(status: str) -> Observation:
+    """Return what the library reports about the connection to the dongle."""
+    return Observation(
+        device=EURID("01:02:03:04"),
+        entity="connection_status",
+        values={Observable.CONNECTION_STATUS: status},
+        source=ObservationSource.GATEWAY,
+    )
+
+
+@pytest.mark.parametrize("device_type_id", WATER_SENSOR_DEVICE_TYPES)
+async def test_water_sensor_reports_water(
+    hass: HomeAssistant, mock_gateway: Mock, device_type_id: str
+) -> None:
+    """Test that a stored water sensor follows what the library observes."""
+    await _setup_water_sensor(hass, device_type_id)
+
+    state = hass.states.get(WATER_SENSOR)
+    assert state is not None
+    assert state.state == STATE_UNKNOWN
+    assert state.attributes[ATTR_DEVICE_CLASS] == "moisture"
+    assert hass.states.async_entity_ids(BINARY_SENSOR_DOMAIN) == [WATER_SENSOR]
+
+    await _observe(hass, mock_gateway, _water(True))
+    assert hass.states.get(WATER_SENSOR).state == STATE_ON
+
+    await _observe(hass, mock_gateway, _water(False))
+    assert hass.states.get(WATER_SENSOR).state == STATE_OFF
+
+
+@pytest.mark.parametrize(
+    "observation",
+    [
+        pytest.param(_water(True, device="DE:AD:BE:01"), id="another_device"),
+        pytest.param(
+            Observation(
+                device=EURID(DEVICE_ADDRESS),
+                entity="battery_low",
+                values={Observable.BATTERY_LOW: True},
+            ),
+            id="another_entity_of_the_device",
+        ),
+    ],
+)
+async def test_water_sensor_ignores_other_observations(
+    hass: HomeAssistant, mock_gateway: Mock, observation: Observation
+) -> None:
+    """Test that only the observations of its own entity change a water sensor."""
+    await _setup_water_sensor(hass)
+    await _observe(hass, mock_gateway, _water(False))
+
+    await _observe(hass, mock_gateway, observation)
+
+    assert hass.states.get(WATER_SENSOR).state == STATE_OFF
+
+
+@pytest.mark.usefixtures("mock_gateway")
+async def test_water_sensor_device(
+    hass: HomeAssistant,
+    device_registry: dr.DeviceRegistry,
+    entity_registry: er.EntityRegistry,
+) -> None:
+    """Test that a water sensor is a device with what the library knows about it."""
+    config_entry = await _setup_water_sensor(hass)
+    (subentry_id,) = config_entry.subentries
+
+    entity = entity_registry.async_get(WATER_SENSOR)
+    assert entity.unique_id == "DE:AD:BE:EF.water_detected"
+    assert entity.config_subentry_id == subentry_id
+
+    device = device_registry.async_get_device_by_identifier(
+        (DOMAIN, DEVICE_ADDRESS), config_entry.entry_id
+    )
+
+    assert device is not None
+    assert device.name == "Water sensor"
+    assert device.manufacturer == "Eltako"
+    assert device.model == "FWS81"
+    assert device.serial_number == DEVICE_ADDRESS
+    assert device.config_entry_id == config_entry.entry_id
+    assert device.config_subentry_id == subentry_id
+
+
+async def test_water_sensor_follows_the_gateway_connection(
+    hass: HomeAssistant, mock_gateway: Mock
+) -> None:
+    """Test that a water sensor is unavailable while the dongle is not connected."""
+    await _setup_water_sensor(hass)
+    await _observe(hass, mock_gateway, _water(True))
+
+    await _observe(hass, mock_gateway, _connection("disconnected"))
+    assert hass.states.get(WATER_SENSOR).state == STATE_UNAVAILABLE
+
+    await _observe(hass, mock_gateway, _connection("reconnecting"))
+    assert hass.states.get(WATER_SENSOR).state == STATE_UNAVAILABLE
+
+    await _observe(hass, mock_gateway, _connection("connected"))
+    assert hass.states.get(WATER_SENSOR).state == STATE_ON
+
+
+async def test_water_sensor_of_a_gateway_that_is_not_connected(
+    hass: HomeAssistant, mock_gateway: Mock
+) -> None:
+    """Test that a water sensor starts unavailable if the dongle is not connected."""
+    mock_gateway.is_connected = False
+
+    await _setup_water_sensor(hass)
+
+    assert hass.states.get(WATER_SENSOR).state == STATE_UNAVAILABLE
+
+    await _observe(hass, mock_gateway, _connection("connected"))
+    assert hass.states.get(WATER_SENSOR).state == STATE_UNKNOWN
+
+
+@pytest.mark.parametrize(
+    ("last_state", "expected_state"),
+    [
+        pytest.param(STATE_ON, STATE_ON, id="water"),
+        pytest.param(STATE_OFF, STATE_OFF, id="no_water"),
+        pytest.param(STATE_UNAVAILABLE, STATE_UNKNOWN, id="was_unavailable"),
+    ],
+)
+async def test_water_sensor_restores_its_state(
+    hass: HomeAssistant, mock_gateway: Mock, last_state: str, expected_state: str
+) -> None:
+    """Test that a water sensor shows after a restart what it showed before.
+
+    A sensor without a battery only sends when its state changes.
+    """
+    mock_restore_cache(hass, [State(WATER_SENSOR, last_state)])
+
+    await _setup_water_sensor(hass)
+
+    assert hass.states.get(WATER_SENSOR).state == expected_state
+
+    await _observe(hass, mock_gateway, _water(False))
+    assert hass.states.get(WATER_SENSOR).state == STATE_OFF
+
+
+async def test_water_sensor_keeps_its_state_when_the_entry_is_reloaded(
+    hass: HomeAssistant, mock_gateway: Mock
+) -> None:
+    """Test that reloading the gateway does not make a water sensor forget water."""
+    config_entry = await _setup_water_sensor(hass)
+    await _observe(hass, mock_gateway, _water(True))
+    assert hass.states.get(WATER_SENSOR).state == STATE_ON
+
+    await hass.config_entries.async_reload(config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert hass.states.get(WATER_SENSOR).state == STATE_ON
+
+
+async def test_removing_a_water_sensor(
+    hass: HomeAssistant,
+    device_registry: dr.DeviceRegistry,
+    entity_registry: er.EntityRegistry,
+    mock_gateway: Mock,
+) -> None:
+    """Test that a removed water sensor goes, and the library stops decoding it."""
+    config_entry = await _setup_water_sensor(hass)
+    assert hass.states.get(WATER_SENSOR) is not None
+    mock_gateway.remove_device.assert_not_called()
+
+    (subentry_id,) = config_entry.subentries
+    hass.config_entries.async_remove_subentry(config_entry, subentry_id)
+    await hass.async_block_till_done()
+
+    assert hass.states.get(WATER_SENSOR) is None
+    assert entity_registry.async_get(WATER_SENSOR) is None
+    assert not device_registry.async_get_device_by_identifier(
+        (DOMAIN, DEVICE_ADDRESS), config_entry.entry_id
+    )
+    mock_gateway.remove_device.assert_called_once_with(EURID(DEVICE_ADDRESS))
+    assert mock_gateway.start.call_count == 1
+    mock_gateway.stop.assert_not_called()

@@ -2,13 +2,19 @@
 
 from unittest.mock import Mock, patch
 
-from enocean_async import SerialProtocol
+from enocean_async import DEVICE_TYPES, EURID, SerialProtocol
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
 
-from homeassistant.components.enocean.const import CONF_PROTOCOL, DOMAIN
-from homeassistant.config_entries import ConfigEntryState
-from homeassistant.const import CONF_DEVICE
+from homeassistant.components.enocean.const import (
+    CONF_DEVICE_TYPE_ID,
+    CONF_PROTOCOL,
+    DEVICE_TYPE_ROCKER_SWITCH,
+    DOMAIN,
+    SUBENTRY_TYPE_DEVICE,
+)
+from homeassistant.config_entries import ConfigEntryState, ConfigSubentryData
+from homeassistant.const import CONF_DEVICE, CONF_ID
 from homeassistant.core import HomeAssistant
 
 
@@ -92,4 +98,35 @@ async def test_gateway_uses_stored_protocol(
     assert entry.state is ConfigEntryState.LOADED
     mock_gateway_class.assert_called_once_with(
         port="/dev/ttyUSB0", protocol=expected_protocol
+    )
+
+
+async def test_devices_decoded_by_the_library_are_given_to_the_gateway(
+    hass: HomeAssistant, mock_gateway: Mock
+) -> None:
+    """Test that the gateway learns the devices of the entry, but no rocker switch."""
+    config_entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={CONF_DEVICE: "/dev/ttyUSB0"},
+        subentries_data=[
+            ConfigSubentryData(
+                data={CONF_ID: address, CONF_DEVICE_TYPE_ID: device_type_id},
+                subentry_type=SUBENTRY_TYPE_DEVICE,
+                title=address,
+                unique_id=address,
+            )
+            for address, device_type_id in (
+                ("DE:AD:BE:01", DEVICE_TYPE_ROCKER_SWITCH),
+                ("DE:AD:BE:02", "ELTAKO/FWS81"),
+            )
+        ],
+    )
+    config_entry.add_to_hass(hass)
+
+    await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert config_entry.state is ConfigEntryState.LOADED
+    mock_gateway.add_device.assert_called_once_with(
+        EURID("DE:AD:BE:02"), DEVICE_TYPES["ELTAKO/FWS81"]
     )

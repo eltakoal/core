@@ -1,11 +1,11 @@
 """Support for EnOcean devices."""
 
-from enocean_async import Gateway, SerialProtocol
+from enocean_async import DEVICE_TYPES, Gateway, SerialProtocol
 import probatio
 
 from homeassistant.config_entries import SOURCE_IMPORT, ConfigEntry
-from homeassistant.const import CONF_DEVICE
-from homeassistant.core import HomeAssistant
+from homeassistant.const import CONF_DEVICE, CONF_ID
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.dispatcher import (
@@ -15,14 +15,18 @@ from homeassistant.helpers.dispatcher import (
 from homeassistant.helpers.typing import ConfigType
 
 from .const import (
+    CONF_DEVICE_TYPE_ID,
     CONF_PROTOCOL,
+    DEVICE_TYPE_ROCKER_SWITCH,
     DOMAIN,
     PLATFORMS,
     SIGNAL_DEVICE_ADDED,
+    SIGNAL_OBSERVATION,
     SIGNAL_RECEIVE_MESSAGE,
     SIGNAL_SEND_MESSAGE,
     SUBENTRY_TYPE_DEVICE,
 )
+from .entity import device_address
 
 type EnOceanConfigEntry = ConfigEntry[Gateway]
 
@@ -66,6 +70,9 @@ async def async_setup_entry(
     gateway.add_erp1_received_callback(
         lambda packet: async_dispatcher_send(hass, SIGNAL_RECEIVE_MESSAGE, packet)
     )
+    gateway.add_observation_callback(
+        lambda observation: async_dispatcher_send(hass, SIGNAL_OBSERVATION, observation)
+    )
 
     try:
         await gateway.start()
@@ -76,6 +83,7 @@ async def async_setup_entry(
     config_entry.runtime_data = gateway
     # Also stops the gateway if the rest of the setup fails
     config_entry.async_on_unload(gateway.stop)
+    _async_register_devices(config_entry)
 
     config_entry.async_on_unload(
         async_dispatcher_connect(hass, SIGNAL_SEND_MESSAGE, gateway.send_esp3_packet)
@@ -88,14 +96,36 @@ async def async_setup_entry(
     await hass.config_entries.async_forward_entry_setups(config_entry, PLATFORMS)
 
 
+@callback
+def _async_register_devices(config_entry: EnOceanConfigEntry) -> None:
+    """Tell the gateway which devices of the entry it decodes the telegrams of.
+
+    A device that was removed from the entry is removed from the gateway.
+    """
+    gateway = config_entry.runtime_data
+    devices = {
+        device_address(subentry.data[CONF_ID]): DEVICE_TYPES[
+            subentry.data[CONF_DEVICE_TYPE_ID]
+        ]
+        for subentry in config_entry.get_subentries_of_type(SUBENTRY_TYPE_DEVICE)
+        if subentry.data[CONF_DEVICE_TYPE_ID] != DEVICE_TYPE_ROCKER_SWITCH
+    }
+    for address in set(gateway.device_specs) - set(devices):
+        gateway.remove_device(address)
+    for address, device_type in devices.items():
+        if gateway.device_spec(address) is None:
+            gateway.add_device(address, device_type)
+
+
 async def _async_update_listener(
     hass: HomeAssistant, config_entry: EnOceanConfigEntry
 ) -> None:
-    """Tell the platforms about the devices of the entry.
+    """Tell the gateway and the platforms about the devices of the entry.
 
     A device that was added gets its entities without a reload, which would
     close and open the serial port. The platforms skip the devices they know.
     """
+    _async_register_devices(config_entry)
     for subentry in config_entry.get_subentries_of_type(SUBENTRY_TYPE_DEVICE):
         async_dispatcher_send(hass, SIGNAL_DEVICE_ADDED, subentry)
 

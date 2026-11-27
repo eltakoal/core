@@ -42,7 +42,7 @@
         "user": "Add device"
       },
       "step": {
-        "user": {
+        "rocker_switch": {
           "data": {
             "device_class": "Device class",
             "id": "Device ID"
@@ -52,7 +52,26 @@
             "id": "The EnOcean ID of the device, as printed on it, for example FE:DC:BA:98."
           },
           "description": "Add a rocker switch, such as a wall switch. It gets a binary sensor, which you can rename afterwards, and fires the `button_pressed` event.",
+          "title": "Add a rocker switch"
+        },
+        "user": {
+          "menu_options": {
+            "rocker_switch": "Rocker switch",
+            "water_sensor": "Water sensor"
+          },
           "title": "Add an EnOcean device"
+        },
+        "water_sensor": {
+          "data": {
+            "device_type_id": "Model",
+            "id": "[%key:component::enocean::config_subentries::device::step::rocker_switch::data::id%]"
+          },
+          "data_description": {
+            "device_type_id": "The model of the water sensor. The Eltako FSM60B is the transmitter module of the FWS60 water probe; its jumper must be on position 3, the factory setting.",
+            "id": "[%key:component::enocean::config_subentries::device::step::rocker_switch::data_description::id%]"
+          },
+          "description": "Add a water sensor. It gets a binary sensor that reports whether it detects water.",
+          "title": "Add a water sensor"
         }
       }
     }

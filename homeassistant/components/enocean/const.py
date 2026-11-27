@@ -18,9 +18,13 @@ CONF_DEVICE_TYPE_ID = "device_type_id"
 SUBENTRY_TYPE_DEVICE = "device"
 
 # Device types of the enocean-async library
+# The telegrams of a rocker switch are still decoded by this integration
 DEVICE_TYPE_ROCKER_SWITCH = "EEP/F6-02-01"
+# The telegrams of these devices are decoded by the library
+WATER_SENSOR_DEVICE_TYPES = ["ELTAKO/FWS81", "ELTAKO/FSM60B"]
 
 SIGNAL_DEVICE_ADDED = "enocean.device_added"
+SIGNAL_OBSERVATION = "enocean.observation"
 SIGNAL_RECEIVE_MESSAGE = "enocean.receive_message"
 SIGNAL_SEND_MESSAGE = "enocean.send_message"
 

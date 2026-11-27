@@ -2,15 +2,45 @@
 
 from typing import override
 
-from enocean_async import EURID, BaseAddress, SenderAddress
+from enocean_async import (
+    EURID,
+    BaseAddress,
+    DeviceAddress,
+    DeviceType,
+    Gateway,
+    Observable,
+    Observation,
+    SenderAddress,
+)
 from enocean_async.address import Address
 from enocean_async.protocol.erp1.telegram import ERP1Telegram
 from enocean_async.protocol.esp3.packet import ESP3Packet, ESP3PacketType
 
+from homeassistant.core import callback
+from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_connect, dispatcher_send
 from homeassistant.helpers.entity import Entity
 
-from .const import LOGGER, SIGNAL_RECEIVE_MESSAGE, SIGNAL_SEND_MESSAGE
+from .const import (
+    DOMAIN,
+    LOGGER,
+    SIGNAL_OBSERVATION,
+    SIGNAL_RECEIVE_MESSAGE,
+    SIGNAL_SEND_MESSAGE,
+)
+
+
+def device_address(device_id: str) -> DeviceAddress:
+    """Return the address a device with this ID sends from.
+
+    Raise ValueError if no device can have this ID.
+    """
+    address = Address(device_id)
+    if address.is_eurid:
+        return EURID(int(address))
+    if address.is_base_address:
+        return BaseAddress(int(address))
+    raise ValueError(f"{address} is not the address of a device")
 
 
 def combine_hex(dev_id: list[int]) -> int:
@@ -76,3 +106,68 @@ class EnOceanEntity(Entity):
             LOGGER.warning(
                 "Failed to send command: invalid data or optional bytes: %s", err
             )
+
+
+class EnOceanObservedEntity(Entity):
+    """Parent class of the entities whose telegrams the enocean-async library decodes.
+
+    The library tells what it observed for an entity of a device; the entity
+    does not look at telegrams.
+    """
+
+    _attr_has_entity_name = True
+    _attr_should_poll = False
+
+    def __init__(
+        self,
+        gateway: Gateway,
+        address: DeviceAddress,
+        device_type: DeviceType,
+        device_name: str,
+        entity_key: str,
+    ) -> None:
+        """Initialize the entity of a device the gateway decodes."""
+        self._gateway = gateway
+        self._address = address
+        self._entity_key = entity_key
+        self._attr_unique_id = f"{address}.{entity_key}"
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, str(address))},
+            name=device_name,
+            manufacturer=(
+                device_type.manufacturer.display_name
+                if device_type.manufacturer
+                else None
+            ),
+            model=device_type.model,
+            serial_number=str(address),
+        )
+
+    @override
+    async def async_added_to_hass(self) -> None:
+        """Start to follow what the gateway observes."""
+        self._attr_available = self._gateway.is_connected
+        self.async_on_remove(
+            async_dispatcher_connect(
+                self.hass, SIGNAL_OBSERVATION, self._async_handle_observation
+            )
+        )
+
+    @callback
+    def _async_handle_observation(self, observation: Observation) -> None:
+        """Follow the connection of the gateway and the observations of this entity."""
+        if Observable.CONNECTION_STATUS in observation.values:
+            self._attr_available = (
+                observation.values[Observable.CONNECTION_STATUS] == "connected"
+            )
+        elif (
+            observation.device == self._address
+            and observation.entity == self._entity_key
+        ):
+            self._update_from_observation(observation)
+        else:
+            return
+        self.async_write_ha_state()
+
+    def _update_from_observation(self, observation: Observation) -> None:
+        """Update the state from an observation of this entity."""

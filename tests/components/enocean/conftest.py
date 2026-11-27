@@ -2,8 +2,9 @@
 
 from collections.abc import Generator
 from typing import Final
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, PropertyMock, patch
 
+from enocean_async import Gateway
 from enocean_async.protocol.erp1.telegram import ERP1Telegram
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
@@ -40,8 +41,19 @@ def mock_gateway_class() -> Generator[Mock]:
 
 @pytest.fixture
 def mock_gateway(mock_gateway_class: Mock) -> Mock:
-    """Return a mocked EnOcean gateway."""
-    return mock_gateway_class.return_value
+    """Return a mocked EnOcean gateway.
+
+    It keeps the devices it is given as the library does, so that what it says
+    about a device type comes from the library's device catalog.
+    """
+    gateway = mock_gateway_class.return_value
+    devices = Gateway(ENTRY_CONFIG[CONF_DEVICE])  # never started
+    gateway.add_device.side_effect = devices.add_device
+    gateway.remove_device.side_effect = devices.remove_device
+    gateway.device_spec.side_effect = devices.device_spec
+    type(gateway).device_specs = PropertyMock(side_effect=lambda: devices.device_specs)
+    gateway.is_connected = True
+    return gateway
 
 
 @pytest.fixture

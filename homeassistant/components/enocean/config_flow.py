@@ -4,8 +4,12 @@ import asyncio
 import glob
 from typing import Any, override
 
-from enocean_async import SerialProtocol, detect_serial_protocol
-from enocean_async.address import Address
+from enocean_async import (
+    DEVICE_TYPES,
+    DeviceType,
+    SerialProtocol,
+    detect_serial_protocol,
+)
 import probatio
 
 from homeassistant.components import usb
@@ -25,6 +29,7 @@ from homeassistant.const import CONF_DEVICE, CONF_DEVICE_CLASS, CONF_ID
 from homeassistant.core import callback
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.selector import (
+    SelectOptionDict,
     SelectSelector,
     SelectSelectorConfig,
     SelectSelectorMode,
@@ -41,7 +46,9 @@ from .const import (
     LOGGER,
     MANUFACTURER,
     SUBENTRY_TYPE_DEVICE,
+    WATER_SENSOR_DEVICE_TYPES,
 )
+from .entity import device_address
 
 MANUAL_SCHEMA = probatio.Schema(
     {
@@ -49,7 +56,7 @@ MANUAL_SCHEMA = probatio.Schema(
     }
 )
 
-DEVICE_SCHEMA = probatio.Schema(
+ROCKER_SWITCH_SCHEMA = probatio.Schema(
     {
         probatio.Required(CONF_ID): cv.string,
         probatio.Optional(CONF_DEVICE_CLASS): SelectSelector(
@@ -60,6 +67,32 @@ DEVICE_SCHEMA = probatio.Schema(
                 sort=True,
             )
         ),
+    }
+)
+
+
+def _device_type_label(device_type: DeviceType) -> str:
+    """Return the name of a device type of the library for the user."""
+    if device_type.manufacturer is not None:
+        return f"{device_type.manufacturer.display_name} {device_type.model}"
+    return device_type.model
+
+
+WATER_SENSOR_SCHEMA = probatio.Schema(
+    {
+        probatio.Required(CONF_DEVICE_TYPE_ID): SelectSelector(
+            SelectSelectorConfig(
+                options=[
+                    SelectOptionDict(
+                        value=device_type_id,
+                        label=_device_type_label(DEVICE_TYPES[device_type_id]),
+                    )
+                    for device_type_id in WATER_SENSOR_DEVICE_TYPES
+                ],
+                mode=SelectSelectorMode.LIST,
+            )
+        ),
+        probatio.Required(CONF_ID): cv.string,
     }
 )
 
@@ -246,18 +279,30 @@ class EnOceanDeviceSubentryFlowHandler(ConfigSubentryFlow):
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> SubentryFlowResult:
+        """Let the user choose the kind of device to add."""
+        return self.async_show_menu(
+            step_id="user", menu_options=["rocker_switch", "water_sensor"]
+        )
+
+    def _is_configured(self, address: str) -> bool:
+        """Return whether the gateway has a device with this address."""
+        return any(
+            subentry.unique_id == address
+            for subentry in self._get_entry().subentries.values()
+        )
+
+    async def async_step_rocker_switch(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
         """Add a rocker switch."""
         errors: dict[str, str] = {}
         if user_input is not None:
             try:
-                address = str(Address(user_input[CONF_ID]))
+                address = str(device_address(user_input[CONF_ID]))
             except ValueError:
                 errors[CONF_ID] = ERROR_INVALID_DEVICE_ID
             else:
-                if any(
-                    subentry.unique_id == address
-                    for subentry in self._get_entry().subentries.values()
-                ):
+                if self._is_configured(address):
                     errors[CONF_ID] = "already_configured_device"
                 else:
                     data = {
@@ -271,7 +316,39 @@ class EnOceanDeviceSubentryFlowHandler(ConfigSubentryFlow):
                     )
 
         return self.async_show_form(
-            step_id="user",
-            data_schema=self.add_suggested_values_to_schema(DEVICE_SCHEMA, user_input),
+            step_id="rocker_switch",
+            data_schema=self.add_suggested_values_to_schema(
+                ROCKER_SWITCH_SCHEMA, user_input
+            ),
+            errors=errors,
+        )
+
+    async def async_step_water_sensor(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        """Add a water sensor, which the enocean-async library decodes."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            try:
+                address = str(device_address(user_input[CONF_ID]))
+            except ValueError:
+                errors[CONF_ID] = ERROR_INVALID_DEVICE_ID
+            else:
+                if self._is_configured(address):
+                    errors[CONF_ID] = "already_configured_device"
+                else:
+                    device_type_id = user_input[CONF_DEVICE_TYPE_ID]
+                    label = _device_type_label(DEVICE_TYPES[device_type_id])
+                    return self.async_create_entry(
+                        title=f"{label} {address}",
+                        data={CONF_ID: address, CONF_DEVICE_TYPE_ID: device_type_id},
+                        unique_id=address,
+                    )
+
+        return self.async_show_form(
+            step_id="water_sensor",
+            data_schema=self.add_suggested_values_to_schema(
+                WATER_SENSOR_SCHEMA, user_input
+            ),
             errors=errors,
         )
