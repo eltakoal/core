@@ -30,7 +30,7 @@ from .const import (
 )
 
 
-def device_address(device_id: str) -> DeviceAddress:
+def device_address(device_id: str | list[int]) -> DeviceAddress:
     """Return the address a device with this ID sends from.
 
     Raise ValueError if no device can have this ID.

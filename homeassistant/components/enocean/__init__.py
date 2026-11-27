@@ -108,7 +108,8 @@ def _async_register_devices(config_entry: EnOceanConfigEntry) -> None:
             subentry.data[CONF_DEVICE_TYPE_ID]
         ]
         for subentry in config_entry.get_subentries_of_type(SUBENTRY_TYPE_DEVICE)
-        if subentry.data[CONF_DEVICE_TYPE_ID] != DEVICE_TYPE_ROCKER_SWITCH
+        if subentry.data.get(CONF_DEVICE_TYPE_ID)
+        not in (None, DEVICE_TYPE_ROCKER_SWITCH)
     }
     for address in set(gateway.device_specs) - set(devices):
         gateway.remove_device(address)

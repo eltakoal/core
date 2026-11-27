@@ -110,6 +110,10 @@
       "description": "The device {name} configured under `{platform}` in your `configuration.yaml` file has the ID {id}. A device with this ID is already set up in the EnOcean integration with other settings, and a device can only be set up once, so this entry could not be imported.\n\nRemove the entry from your `configuration.yaml` file and restart Home Assistant to fix this issue.",
       "title": "[%key:component::enocean::issues::deprecated_yaml_import_issue_invalid_id::title%]"
     },
+    "deprecated_yaml_import_issue_entity_already_configured": {
+      "description": "The entity {name} configured under `{platform}` in your `configuration.yaml` file has the ID {id}. The EnOcean integration already has an entity of this kind for the device with this ID, with other settings, so this entry could not be imported.\n\nRemove the entry from your `configuration.yaml` file and restart Home Assistant to fix this issue.",
+      "title": "[%key:component::enocean::issues::deprecated_yaml_import_issue_invalid_id::title%]"
+    },
     "deprecated_yaml_import_issue_invalid_id": {
       "description": "The device {name} configured under `{platform}` in your `configuration.yaml` file has an ID that is not an EnOcean device ID, so it could not be imported into the EnOcean integration.\n\nRemove the entry from your `configuration.yaml` file and restart Home Assistant to fix this issue.",
       "title": "An EnOcean device could not be imported from YAML"
@@ -117,6 +121,10 @@
     "deprecated_yaml_import_issue_no_gateway": {
       "description": "The EnOcean devices configured under `{platform}` in your `configuration.yaml` file could not be imported because the EnOcean integration is not set up.\n\nSet up the EnOcean integration and restart Home Assistant to fix this issue.",
       "title": "EnOcean devices could not be imported from YAML"
+    },
+    "deprecated_yaml_import_issue_unusable": {
+      "description": "The entity {name} configured under `{platform}` in your `configuration.yaml` file has settings with which it could never have a value, so it was not imported into the EnOcean integration.\n\nRemove the entry from your `configuration.yaml` file and restart Home Assistant to fix this issue.",
+      "title": "[%key:component::enocean::issues::deprecated_yaml_import_issue_invalid_id::title%]"
     }
   },
   "selector": {

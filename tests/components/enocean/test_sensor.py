@@ -12,9 +12,11 @@ from pytest_homeassistant.common import (
     mock_restore_cache_with_extra_data,
 )
 
+from homeassistant.components.binary_sensor import DOMAIN as BINARY_SENSOR_DOMAIN
 from homeassistant.components.enocean import DOMAIN
 from homeassistant.components.enocean.const import (
     CONF_DEVICE_TYPE_ID,
+    DEVICE_TYPE_ROCKER_SWITCH,
     SUBENTRY_TYPE_DEVICE,
 )
 from homeassistant.components.sensor import DOMAIN as SENSOR_DOMAIN
@@ -27,12 +29,27 @@ from homeassistant.const import (
     STATE_UNKNOWN,
 )
 from homeassistant.core import HomeAssistant, State
-from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.helpers import (
+    device_registry as dr,
+    entity_registry as er,
+    issue_registry as ir,
+)
 from homeassistant.setup import async_setup_component
 
 from . import TelegramReceiver
 
+DEVICE_ID = [0xDE, 0xAD, 0xBE, 0xEF]
 DEVICE_ADDRESS = "DE:AD:BE:EF"
+TEMPERATURE = {"min_temp": 0, "max_temp": 40, "range_from": 255, "range_to": 0}
+
+
+def _yaml_config(*sensors: dict[str, Any]) -> dict[str, Any]:
+    """Return the YAML configuration of EnOcean sensors that share an ID."""
+    return {
+        SENSOR_DOMAIN: [
+            {"platform": DOMAIN, "id": DEVICE_ID, **sensor} for sensor in sensors
+        ]
+    }
 
 
 def _stored_device(**data: Any) -> ConfigSubentryData:
@@ -108,6 +125,491 @@ async def test_power_sensor(
     )
 
     assert hass.states.get("sensor.power_meter").state == expected_state
+
+
+@pytest.mark.parametrize(
+    ("yaml_sensor", "sensor_type", "settings", "entity_id"),
+    [
+        pytest.param(
+            {"device_class": "temperature"},
+            "temperature",
+            TEMPERATURE,
+            "sensor.temperature_living_room",
+            id="temperature",
+        ),
+        pytest.param(
+            {"device_class": "temperature", "max_temp": 60, "min_temp": -20},
+            "temperature",
+            {**TEMPERATURE, "min_temp": -20, "max_temp": 60},
+            "sensor.temperature_living_room",
+            id="temperature_with_its_own_range",
+        ),
+        pytest.param(
+            {"device_class": "humidity"},
+            "humidity",
+            {},
+            "sensor.humidity_living_room",
+            id="humidity",
+        ),
+        pytest.param({}, "powersensor", {}, "sensor.power_living_room", id="power"),
+        pytest.param(
+            {"device_class": "windowhandle"},
+            "windowhandle",
+            {},
+            "sensor.windowhandle_living_room",
+            id="window_handle",
+        ),
+    ],
+)
+async def test_yaml_sensor_is_imported(
+    hass: HomeAssistant,
+    entity_registry: er.EntityRegistry,
+    issue_registry: ir.IssueRegistry,
+    mock_config_entry: MockConfigEntry,
+    mock_gateway: Mock,
+    yaml_sensor: dict[str, Any],
+    sensor_type: str,
+    settings: dict[str, int],
+    entity_id: str,
+) -> None:
+    """Test that a sensor configured in YAML becomes a device of the gateway."""
+    mock_config_entry.add_to_hass(hass)
+
+    assert await async_setup_component(
+        hass, SENSOR_DOMAIN, _yaml_config({"name": "Living Room", **yaml_sensor})
+    )
+    await hass.async_block_till_done()
+
+    (subentry,) = mock_config_entry.subentries.values()
+    assert subentry.subentry_type == SUBENTRY_TYPE_DEVICE
+    assert subentry.title == "Living Room"
+    assert subentry.unique_id == DEVICE_ADDRESS
+    assert subentry.data == {
+        CONF_ID: DEVICE_ADDRESS,
+        SENSOR_DOMAIN: {sensor_type: {"name": "Living Room", **settings}},
+    }
+
+    assert hass.states.get(entity_id) is not None
+    entity = entity_registry.async_get(entity_id)
+    assert entity.unique_id == f"3735928559-{sensor_type}"
+    assert entity.config_entry_id == mock_config_entry.entry_id
+    assert entity.config_subentry_id == subentry.subentry_id
+
+    assert issue_registry.async_get_issue(DOMAIN, "deprecated_yaml_sensor")
+    assert len(issue_registry.issues) == 1
+    # the sensor reads the telegrams itself; the library does not decode the device
+    mock_gateway.add_device.assert_not_called()
+
+
+@pytest.mark.usefixtures("mock_gateway")
+async def test_yaml_sensors_of_one_device_are_stored_together(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry
+) -> None:
+    """Test that the sensors of one device ID end up in one device."""
+    mock_config_entry.add_to_hass(hass)
+
+    assert await async_setup_component(
+        hass,
+        SENSOR_DOMAIN,
+        _yaml_config(
+            {"name": "Living Room", "device_class": "temperature"},
+            {"name": "Living Room", "device_class": "humidity"},
+        ),
+    )
+    await hass.async_block_till_done()
+
+    (subentry,) = mock_config_entry.subentries.values()
+    assert subentry.data == {
+        CONF_ID: DEVICE_ADDRESS,
+        SENSOR_DOMAIN: {
+            "temperature": {"name": "Living Room", **TEMPERATURE},
+            "humidity": {"name": "Living Room"},
+        },
+    }
+    assert sorted(hass.states.async_entity_ids(SENSOR_DOMAIN)) == [
+        "sensor.humidity_living_room",
+        "sensor.temperature_living_room",
+    ]
+
+
+@pytest.mark.usefixtures("mock_gateway")
+async def test_yaml_sensor_of_a_device_with_a_binary_sensor(
+    hass: HomeAssistant, issue_registry: ir.IssueRegistry
+) -> None:
+    """Test that a YAML sensor is added to the rocker switch with its ID."""
+    config_entry = _config_entry(
+        _stored_device(**{CONF_DEVICE_TYPE_ID: DEVICE_TYPE_ROCKER_SWITCH})
+    )
+    config_entry.add_to_hass(hass)
+
+    assert await async_setup_component(
+        hass,
+        SENSOR_DOMAIN,
+        _yaml_config({"name": "Window", "device_class": "windowhandle"}),
+    )
+    await hass.async_block_till_done()
+
+    (subentry,) = config_entry.subentries.values()
+    assert subentry.data == {
+        CONF_ID: DEVICE_ADDRESS,
+        CONF_DEVICE_TYPE_ID: DEVICE_TYPE_ROCKER_SWITCH,
+        SENSOR_DOMAIN: {"windowhandle": {"name": "Window"}},
+    }
+    assert hass.states.async_entity_ids(SENSOR_DOMAIN) == ["sensor.windowhandle_window"]
+    assert hass.states.async_entity_ids(BINARY_SENSOR_DOMAIN) == [
+        "binary_sensor.living_room"
+    ]
+    assert {issue_id for _, issue_id in issue_registry.issues} == {
+        "deprecated_yaml_sensor"
+    }
+
+
+@pytest.mark.parametrize(
+    "yaml_options",
+    [
+        pytest.param({}, id="without_device_class"),
+        pytest.param({"device_class": "window"}, id="with_device_class"),
+    ],
+)
+@pytest.mark.usefixtures("mock_gateway")
+async def test_yaml_binary_sensor_of_a_device_with_a_sensor(
+    hass: HomeAssistant,
+    issue_registry: ir.IssueRegistry,
+    yaml_options: dict[str, str],
+) -> None:
+    """Test that a YAML binary sensor is added to the device with its ID.
+
+    The device keeps its sensor, and the binary sensor keeps its own name.
+    """
+    stored_sensor = {SENSOR_DOMAIN: {"windowhandle": {"name": "Handle"}}}
+    config_entry = _config_entry(_stored_device(**stored_sensor))
+    config_entry.add_to_hass(hass)
+
+    assert await async_setup_component(
+        hass,
+        BINARY_SENSOR_DOMAIN,
+        {
+            BINARY_SENSOR_DOMAIN: [
+                {"platform": DOMAIN, "id": DEVICE_ID, "name": "Window", **yaml_options}
+            ]
+        },
+    )
+    await hass.async_block_till_done()
+
+    (subentry,) = config_entry.subentries.values()
+    assert subentry.data == {
+        CONF_ID: DEVICE_ADDRESS,
+        CONF_DEVICE_TYPE_ID: DEVICE_TYPE_ROCKER_SWITCH,
+        "name": "Window",
+        **yaml_options,
+        **stored_sensor,
+    }
+    assert hass.states.async_entity_ids(SENSOR_DOMAIN) == ["sensor.windowhandle_handle"]
+    assert hass.states.async_entity_ids(BINARY_SENSOR_DOMAIN) == [
+        "binary_sensor.window"
+    ]
+    assert {issue_id for _, issue_id in issue_registry.issues} == {
+        "deprecated_yaml_binary_sensor"
+    }
+
+
+@pytest.mark.parametrize(
+    ("yaml_options", "expected_issues"),
+    [
+        pytest.param({}, {"deprecated_yaml_binary_sensor"}, id="same_settings"),
+        pytest.param(
+            {"device_class": "window"},
+            {
+                "deprecated_yaml_import_issue_already_configured_"
+                "binary_sensor_DE:AD:BE:EF_window"
+            },
+            id="other_settings",
+        ),
+    ],
+)
+@pytest.mark.usefixtures("mock_gateway")
+async def test_yaml_binary_sensor_of_a_device_is_not_imported_again(
+    hass: HomeAssistant,
+    issue_registry: ir.IssueRegistry,
+    yaml_options: dict[str, str],
+    expected_issues: set[str],
+) -> None:
+    """Test that a binary sensor which joined a device is left as it is stored."""
+    stored = {
+        CONF_DEVICE_TYPE_ID: DEVICE_TYPE_ROCKER_SWITCH,
+        "name": "Window",
+        SENSOR_DOMAIN: {"windowhandle": {"name": "Handle"}},
+    }
+    config_entry = _config_entry(_stored_device(**stored))
+    config_entry.add_to_hass(hass)
+
+    assert await async_setup_component(
+        hass,
+        BINARY_SENSOR_DOMAIN,
+        {
+            BINARY_SENSOR_DOMAIN: [
+                {"platform": DOMAIN, "id": DEVICE_ID, "name": "Window", **yaml_options}
+            ]
+        },
+    )
+    await hass.async_block_till_done()
+
+    (subentry,) = config_entry.subentries.values()
+    assert subentry.data == {CONF_ID: DEVICE_ADDRESS, **stored}
+    assert {issue_id for _, issue_id in issue_registry.issues} == expected_issues
+
+
+@pytest.mark.usefixtures("mock_gateway")
+async def test_yaml_import_keeps_the_existing_sensor(
+    hass: HomeAssistant,
+    entity_registry: er.EntityRegistry,
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """Test that the entity a YAML sensor had before is the one it has afterwards."""
+    mock_config_entry.add_to_hass(hass)
+    entity_registry.async_get_or_create(
+        SENSOR_DOMAIN,
+        DOMAIN,
+        "3735928559-temperature",
+        suggested_object_id="renamed_by_the_user",
+    )
+
+    assert await async_setup_component(
+        hass,
+        SENSOR_DOMAIN,
+        _yaml_config({"name": "Living Room", "device_class": "temperature"}),
+    )
+    await hass.async_block_till_done()
+
+    assert hass.states.async_entity_ids(SENSOR_DOMAIN) == ["sensor.renamed_by_the_user"]
+    entity = entity_registry.async_get("sensor.renamed_by_the_user")
+    assert entity.config_entry_id == mock_config_entry.entry_id
+
+
+@pytest.mark.parametrize(
+    "yaml_name",
+    [
+        pytest.param("Living Room", id="same_name"),
+        pytest.param("Renamed in YAML", id="another_name"),
+    ],
+)
+@pytest.mark.usefixtures("mock_gateway")
+async def test_yaml_sensor_import_is_not_repeated(
+    hass: HomeAssistant, issue_registry: ir.IssueRegistry, yaml_name: str
+) -> None:
+    """Test that a sensor that was imported before is left as it is stored."""
+    stored = {"temperature": {"name": "Living Room", **TEMPERATURE}}
+    config_entry = _config_entry(_stored_device(**{SENSOR_DOMAIN: stored}))
+    config_entry.add_to_hass(hass)
+
+    assert await async_setup_component(
+        hass,
+        SENSOR_DOMAIN,
+        _yaml_config({"name": yaml_name, "device_class": "temperature"}),
+    )
+    await hass.async_block_till_done()
+
+    (subentry,) = config_entry.subentries.values()
+    assert subentry.data == {CONF_ID: DEVICE_ADDRESS, SENSOR_DOMAIN: stored}
+    assert hass.states.async_entity_ids(SENSOR_DOMAIN) == [
+        "sensor.temperature_living_room"
+    ]
+    assert {issue_id for _, issue_id in issue_registry.issues} == {
+        "deprecated_yaml_sensor"
+    }
+
+
+@pytest.mark.usefixtures("mock_gateway")
+async def test_yaml_sensor_with_other_settings_than_stored(
+    hass: HomeAssistant, issue_registry: ir.IssueRegistry
+) -> None:
+    """Test that a YAML sensor does not change the sensor the device already has."""
+    stored = {"temperature": {"name": "Living Room", **TEMPERATURE}}
+    config_entry = _config_entry(_stored_device(**{SENSOR_DOMAIN: stored}))
+    config_entry.add_to_hass(hass)
+
+    assert await async_setup_component(
+        hass,
+        SENSOR_DOMAIN,
+        _yaml_config({"name": "Attic", "device_class": "temperature", "max_temp": 60}),
+    )
+    await hass.async_block_till_done()
+
+    (subentry,) = config_entry.subentries.values()
+    assert subentry.data == {CONF_ID: DEVICE_ADDRESS, SENSOR_DOMAIN: stored}
+    (issue,) = issue_registry.issues.values()
+    assert issue.issue_id == (
+        "deprecated_yaml_import_issue_entity_already_configured_"
+        "sensor_DE:AD:BE:EF_temperature_60_0_255_0"
+    )
+    assert issue.translation_key == (
+        "deprecated_yaml_import_issue_entity_already_configured"
+    )
+    assert issue.translation_placeholders == {
+        "platform": "sensor",
+        "name": "Attic",
+        "id": DEVICE_ADDRESS,
+    }
+
+
+@pytest.mark.parametrize(
+    "yaml_sensor",
+    [
+        pytest.param({"device_class": "nonsense"}, id="unknown_device_class"),
+        pytest.param(
+            {"device_class": "temperature", "range_from": 100, "range_to": 100},
+            id="temperature_with_one_value_for_both_ends",
+        ),
+    ],
+)
+@pytest.mark.usefixtures("mock_gateway")
+async def test_yaml_sensor_that_never_had_a_value(
+    hass: HomeAssistant,
+    issue_registry: ir.IssueRegistry,
+    mock_config_entry: MockConfigEntry,
+    yaml_sensor: dict[str, Any],
+) -> None:
+    """Test that a YAML sensor which could never have a value is not imported.
+
+    A repair issue asks the user to remove it.
+    """
+    mock_config_entry.add_to_hass(hass)
+
+    assert await async_setup_component(
+        hass, SENSOR_DOMAIN, _yaml_config({"name": "Attic", **yaml_sensor})
+    )
+    await hass.async_block_till_done()
+
+    assert not mock_config_entry.subentries
+    assert not hass.states.async_entity_ids(SENSOR_DOMAIN)
+    (issue,) = issue_registry.issues.values()
+    assert issue.issue_id == "deprecated_yaml_import_issue_unusable_sensor_DE:AD:BE:EF"
+    assert issue.translation_key == "deprecated_yaml_import_issue_unusable"
+    assert issue.translation_placeholders == {"platform": "sensor", "name": "Attic"}
+
+
+@pytest.mark.usefixtures("mock_gateway")
+async def test_yaml_sensor_with_an_id_no_device_can_have(
+    hass: HomeAssistant,
+    issue_registry: ir.IssueRegistry,
+    mock_config_entry: MockConfigEntry,
+) -> None:
+    """Test that a YAML sensor with the broadcast address as its ID is not imported."""
+    mock_config_entry.add_to_hass(hass)
+
+    assert await async_setup_component(
+        hass,
+        SENSOR_DOMAIN,
+        {
+            SENSOR_DOMAIN: [
+                {
+                    "platform": DOMAIN,
+                    "id": [0xFF, 0xFF, 0xFF, 0xFF],
+                    "name": "Attic",
+                    "device_class": "humidity",
+                }
+            ]
+        },
+    )
+    await hass.async_block_till_done()
+
+    assert not mock_config_entry.subentries
+    assert not hass.states.async_entity_ids(SENSOR_DOMAIN)
+    assert {issue_id for _, issue_id in issue_registry.issues} == {
+        "deprecated_yaml_import_issue_invalid_id_sensor_FF:FF:FF:FF"
+    }
+
+
+async def test_yaml_sensor_without_gateway(
+    hass: HomeAssistant, issue_registry: ir.IssueRegistry
+) -> None:
+    """Test that a YAML sensor is not imported as long as there is no gateway."""
+    assert await async_setup_component(
+        hass, SENSOR_DOMAIN, _yaml_config({"name": "x", "device_class": "humidity"})
+    )
+    await hass.async_block_till_done()
+
+    assert not hass.states.async_entity_ids(SENSOR_DOMAIN)
+    assert {issue_id for _, issue_id in issue_registry.issues} == {
+        "deprecated_yaml_import_issue_no_gateway_sensor"
+    }
+
+
+@pytest.mark.parametrize(
+    ("sensor_type", "settings", "rorg", "data", "expected_state"),
+    [
+        pytest.param(
+            "temperature",
+            TEMPERATURE,
+            RORG.RORG_4BS,
+            "0053740f",
+            "21.8",
+            id="temperature",
+        ),
+        pytest.param(
+            "temperature",
+            {"min_temp": -20, "max_temp": 60, "range_from": 0, "range_to": 250},
+            RORG.RORG_4BS,
+            "007d7d08",
+            "20.0",
+            id="temperature_with_its_own_range",
+        ),
+        pytest.param("humidity", {}, RORG.RORG_4BS, "007d7d08", "50.0", id="humidity"),
+        pytest.param("windowhandle", {}, RORG.RORG_RPS, "f0", "closed", id="closed"),
+        pytest.param("windowhandle", {}, RORG.RORG_RPS, "e0", "open", id="open"),
+        pytest.param("windowhandle", {}, RORG.RORG_RPS, "d0", "tilt", id="tilted"),
+    ],
+)
+async def test_yaml_sensor_of_stored_device(
+    hass: HomeAssistant,
+    mock_gateway: Mock,
+    sensor_type: str,
+    settings: dict[str, int],
+    rorg: RORG,
+    data: str,
+    expected_state: str,
+) -> None:
+    """Test that a stored sensor reads its value from a telegram without any YAML."""
+    config_entry = _config_entry(
+        _stored_device(**{SENSOR_DOMAIN: {sensor_type: {"name": "x", **settings}}})
+    )
+    config_entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    (entity_id,) = hass.states.async_entity_ids(SENSOR_DOMAIN)
+    assert hass.states.get(entity_id).state == STATE_UNKNOWN
+
+    mock_gateway.add_erp1_received_callback.call_args.args[0](
+        ERP1Telegram(rorg, bytes.fromhex(data), EURID(DEVICE_ADDRESS))
+    )
+    await hass.async_block_till_done()
+
+    assert hass.states.get(entity_id).state == expected_state
+
+
+async def test_removing_a_device_removes_its_yaml_sensors(
+    hass: HomeAssistant, entity_registry: er.EntityRegistry, mock_gateway: Mock
+) -> None:
+    """Test that the sensors of a removed device go without reloading the entry."""
+    config_entry = _config_entry(
+        _stored_device(
+            **{SENSOR_DOMAIN: {"humidity": {"name": "x"}, "powersensor": {"name": "x"}}}
+        )
+    )
+    config_entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+    assert len(hass.states.async_entity_ids(SENSOR_DOMAIN)) == 2
+
+    (subentry_id,) = config_entry.subentries
+    hass.config_entries.async_remove_subentry(config_entry, subentry_id)
+    await hass.async_block_till_done()
+
+    assert not hass.states.async_entity_ids(SENSOR_DOMAIN)
+    assert not er.async_entries_for_config_entry(entity_registry, config_entry.entry_id)
+    assert mock_gateway.start.call_count == 1
+    mock_gateway.stop.assert_not_called()
 
 
 @pytest.mark.parametrize(
@@ -275,3 +777,70 @@ async def test_removing_a_device_removes_its_sensors(
     mock_gateway.remove_device.assert_called_once_with(EURID(DEVICE_ADDRESS))
     assert mock_gateway.start.call_count == 1
     mock_gateway.stop.assert_not_called()
+
+
+async def test_yaml_sensor_of_a_device_the_library_decodes(
+    hass: HomeAssistant, entity_registry: er.EntityRegistry, mock_gateway: Mock
+) -> None:
+    """Test that a device can have sensors of the library and a sensor from YAML.
+
+    The YAML sensor joins the device, and all of them go when the device is removed.
+    """
+    config_entry = _config_entry(
+        _stored_device(**{CONF_DEVICE_TYPE_ID: "EEP/A5-04-01"})
+    )
+    config_entry.add_to_hass(hass)
+
+    assert await async_setup_component(
+        hass, SENSOR_DOMAIN, _yaml_config({"name": "Attic", "device_class": "humidity"})
+    )
+    await hass.async_block_till_done()
+
+    (subentry,) = config_entry.subentries.values()
+    assert subentry.data == {
+        CONF_ID: DEVICE_ADDRESS,
+        CONF_DEVICE_TYPE_ID: "EEP/A5-04-01",
+        SENSOR_DOMAIN: {"humidity": {"name": "Attic"}},
+    }
+    assert sorted(hass.states.async_entity_ids(SENSOR_DOMAIN)) == [
+        "sensor.humidity_attic",
+        "sensor.living_room_humidity",
+        "sensor.living_room_temperature",
+    ]
+
+    await hass.config_entries.async_reload(config_entry.entry_id)
+    await hass.async_block_till_done()
+    assert len(hass.states.async_entity_ids(SENSOR_DOMAIN)) == 3
+
+    hass.config_entries.async_remove_subentry(config_entry, subentry.subentry_id)
+    await hass.async_block_till_done()
+
+    assert not hass.states.async_entity_ids(SENSOR_DOMAIN)
+    assert not er.async_entries_for_config_entry(entity_registry, config_entry.entry_id)
+    mock_gateway.remove_device.assert_called_once_with(EURID(DEVICE_ADDRESS))
+
+
+@pytest.mark.usefixtures("mock_gateway")
+async def test_imported_sensor_restores_its_value(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry
+) -> None:
+    """Test that a sensor shows after its import what it showed as a YAML sensor."""
+    mock_config_entry.add_to_hass(hass)
+    mock_restore_cache_with_extra_data(
+        hass,
+        (
+            (
+                State("sensor.temperature_living_room", "21.5"),
+                {"native_value": 21.5, "native_unit_of_measurement": "°C"},
+            ),
+        ),
+    )
+
+    assert await async_setup_component(
+        hass,
+        SENSOR_DOMAIN,
+        _yaml_config({"name": "Living Room", "device_class": "temperature"}),
+    )
+    await hass.async_block_till_done()
+
+    assert hass.states.get("sensor.temperature_living_room").state == "21.5"

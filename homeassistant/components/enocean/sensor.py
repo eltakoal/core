@@ -1,8 +1,8 @@
 """Support for EnOcean sensors."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from typing import override
+from typing import Any, override
 
 from enocean_async import (
     EEP,
@@ -13,6 +13,7 @@ from enocean_async import (
     Observable,
     Observation,
 )
+from enocean_async.address import Address
 from enocean_async.eep.handler import EEPHandler
 from enocean_async.eep.message import EEPMessage
 from enocean_async.protocol.erp1.telegram import ERP1Telegram
@@ -33,6 +34,7 @@ from homeassistant.const import (
     PERCENTAGE,
     STATE_CLOSED,
     STATE_OPEN,
+    Platform,
     UnitOfPower,
     UnitOfTemperature,
 )
@@ -54,6 +56,7 @@ from .const import (
     SUBENTRY_TYPE_DEVICE,
 )
 from .entity import EnOceanEntity, EnOceanObservedEntity, combine_hex, device_address
+from .yaml_import import async_import_yaml_entity, async_report_unusable_yaml_entity
 
 CONF_MAX_TEMP = "max_temp"
 CONF_MIN_TEMP = "min_temp"
@@ -124,45 +127,29 @@ PLATFORM_SCHEMA = SENSOR_PLATFORM_SCHEMA.extend(
 )
 
 
-def setup_platform(
+async def async_setup_platform(
     hass: HomeAssistant,
     config: ConfigType,
-    add_entities: AddEntitiesCallback,
+    async_add_entities: AddEntitiesCallback,
     discovery_info: DiscoveryInfoType | None = None,
 ) -> None:
-    """Set up an EnOcean sensor device."""
-    dev_id: list[int] = config[CONF_ID]
-    dev_name: str = config[CONF_NAME]
+    """Import a sensor configured in YAML into the config entry."""
     sensor_type: str = config[CONF_DEVICE_CLASS]
-
-    entities: list[EnOceanSensor] = []
+    settings: dict[str, int] = {}
     if sensor_type == SENSOR_TYPE_TEMPERATURE:
-        temp_min: int = config[CONF_MIN_TEMP]
-        temp_max: int = config[CONF_MAX_TEMP]
-        range_from: int = config[CONF_RANGE_FROM]
-        range_to: int = config[CONF_RANGE_TO]
-        entities = [
-            EnOceanTemperatureSensor(
-                dev_id,
-                dev_name,
-                SENSOR_DESC_TEMPERATURE,
-                scale_min=temp_min,
-                scale_max=temp_max,
-                range_from=range_from,
-                range_to=range_to,
-            )
-        ]
-
-    elif sensor_type == SENSOR_TYPE_HUMIDITY:
-        entities = [EnOceanHumiditySensor(dev_id, dev_name, SENSOR_DESC_HUMIDITY)]
-
-    elif sensor_type == SENSOR_TYPE_POWER:
-        entities = [EnOceanPowerSensor(dev_id, dev_name, SENSOR_DESC_POWER)]
-
-    elif sensor_type == SENSOR_TYPE_WINDOWHANDLE:
-        entities = [EnOceanWindowHandle(dev_id, dev_name, SENSOR_DESC_WINDOWHANDLE)]
-
-    add_entities(entities)
+        settings = {key: config[key] for key in TEMPERATURE_SETTINGS}
+    if sensor_type not in YAML_SENSORS or (
+        # a temperature sensor cannot calculate with one value for both ends
+        sensor_type == SENSOR_TYPE_TEMPERATURE
+        and settings[CONF_RANGE_FROM] == settings[CONF_RANGE_TO]
+    ):
+        async_report_unusable_yaml_entity(
+            hass, Platform.SENSOR, config[CONF_ID], config[CONF_NAME]
+        )
+        return
+    async_import_yaml_entity(
+        hass, Platform.SENSOR, config[CONF_ID], config[CONF_NAME], sensor_type, settings
+    )
 
 
 async def async_setup_entry(
@@ -172,36 +159,54 @@ async def async_setup_entry(
 ) -> None:
     """Set up the sensors of the configured devices."""
     added_subentry_ids: set[str] = set()
+    added_sensors: set[tuple[str, str]] = set()
 
     gateway = config_entry.runtime_data
+
+    def observed_sensors(subentry: ConfigSubentry) -> list[EnOceanObservedSensor]:
+        """Return the sensors of a device the library decodes, once."""
+        if subentry.subentry_id in added_subentry_ids or subentry.data.get(
+            CONF_DEVICE_TYPE_ID
+        ) in (None, DEVICE_TYPE_ROCKER_SWITCH):
+            return []
+        address = device_address(subentry.data[CONF_ID])
+        if (device_spec := gateway.device_spec(address)) is None:
+            return []
+        added_subentry_ids.add(subentry.subentry_id)
+        return [
+            EnOceanObservedSensor(
+                gateway,
+                address,
+                device_spec.device_type,
+                subentry.title,
+                entity.id,
+                observable,
+            )
+            for entity in device_spec.entities
+            for observable in entity.observables
+            if observable in OBSERVED_SENSORS
+        ]
+
+    def yaml_sensors(subentry: ConfigSubentry) -> list[EnOceanSensor]:
+        """Return the sensors of a device that came from YAML, each of them once."""
+        sensors = {
+            sensor_type: settings
+            for sensor_type, settings in subentry.data.get(Platform.SENSOR, {}).items()
+            if (subentry.subentry_id, sensor_type) not in added_sensors
+        }
+        added_sensors.update((subentry.subentry_id, key) for key in sensors)
+        dev_id = Address(subentry.data[CONF_ID]).bytelist
+        return [
+            _create_sensor(dev_id, sensor_type, settings)
+            for sensor_type, settings in sensors.items()
+        ]
 
     @callback
     def async_add_device(subentry: ConfigSubentry) -> None:
         """Add the sensors of a device, unless they were added before."""
-        if subentry.subentry_id in added_subentry_ids:
-            return
-        added_subentry_ids.add(subentry.subentry_id)
-        if subentry.data[CONF_DEVICE_TYPE_ID] == DEVICE_TYPE_ROCKER_SWITCH:
-            return
-        address = device_address(subentry.data[CONF_ID])
-        if (device_spec := gateway.device_spec(address)) is None:
-            return
-        async_add_entities(
-            [
-                EnOceanObservedSensor(
-                    gateway,
-                    address,
-                    device_spec.device_type,
-                    subentry.title,
-                    entity.id,
-                    observable,
-                )
-                for entity in device_spec.entities
-                for observable in entity.observables
-                if observable in OBSERVED_SENSORS
-            ],
-            config_subentry_id=subentry.subentry_id,
-        )
+        entities = [*observed_sensors(subentry), *yaml_sensors(subentry)]
+        if entities:
+            async_add_entities(entities, config_subentry_id=subentry.subentry_id)
 
     for subentry in config_entry.get_subentries_of_type(SUBENTRY_TYPE_DEVICE):
         async_add_device(subentry)
@@ -387,3 +392,32 @@ class EnOceanWindowHandle(EnOceanSensor):
             self._attr_native_value = "tilt"
 
         self.schedule_update_ha_state()
+
+
+# The sensors YAML could configure, by the `device_class` of a YAML entry
+YAML_SENSORS: dict[str, tuple[type[EnOceanSensor], EnOceanSensorEntityDescription]] = {
+    SENSOR_TYPE_HUMIDITY: (EnOceanHumiditySensor, SENSOR_DESC_HUMIDITY),
+    SENSOR_TYPE_POWER: (EnOceanPowerSensor, SENSOR_DESC_POWER),
+    SENSOR_TYPE_TEMPERATURE: (EnOceanTemperatureSensor, SENSOR_DESC_TEMPERATURE),
+    SENSOR_TYPE_WINDOWHANDLE: (EnOceanWindowHandle, SENSOR_DESC_WINDOWHANDLE),
+}
+# How a YAML temperature sensor scales the byte it receives
+TEMPERATURE_SETTINGS = (CONF_MIN_TEMP, CONF_MAX_TEMP, CONF_RANGE_FROM, CONF_RANGE_TO)
+
+
+def _create_sensor(
+    dev_id: list[int], sensor_type: str, settings: Mapping[str, Any]
+) -> EnOceanSensor:
+    """Return the sensor of a device for one of the sensor types of YAML."""
+    sensor_class, description = YAML_SENSORS[sensor_type]
+    if sensor_type == SENSOR_TYPE_TEMPERATURE:
+        return EnOceanTemperatureSensor(
+            dev_id,
+            settings[CONF_NAME],
+            description,
+            scale_min=settings[CONF_MIN_TEMP],
+            scale_max=settings[CONF_MAX_TEMP],
+            range_from=settings[CONF_RANGE_FROM],
+            range_to=settings[CONF_RANGE_TO],
+        )
+    return sensor_class(dev_id, settings[CONF_NAME], description)

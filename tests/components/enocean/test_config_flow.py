@@ -925,6 +925,49 @@ async def test_sensor_form_offers_sensors_only(
 
 
 @pytest.mark.usefixtures("mock_gateway")
+async def test_add_sensor_with_the_id_of_an_imported_device(
+    hass: HomeAssistant,
+) -> None:
+    """Test that a device imported from YAML keeps its ID to itself.
+
+    To become a device of the library's catalog, it has to be removed first.
+    """
+    config_entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={CONF_DEVICE: "/dev/ttyUSB0"},
+        subentries_data=[
+            ConfigSubentryData(
+                data={
+                    CONF_ID: "DE:AD:BE:EF",
+                    SENSOR_DOMAIN: {"humidity": {"name": "Living Room"}},
+                },
+                subentry_type=SUBENTRY_TYPE_DEVICE,
+                title="Living Room",
+                unique_id="DE:AD:BE:EF",
+            )
+        ],
+    )
+    result = await _start_add_device_flow(hass, config_entry, "sensor")
+
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"],
+        user_input={CONF_DEVICE_TYPE_ID: "EEP/A5-04-01", CONF_ID: "DE:AD:BE:EF"},
+    )
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {CONF_ID: "already_configured_device"}
+
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"],
+        user_input={CONF_DEVICE_TYPE_ID: "EEP/A5-04-01", CONF_ID: "DE:AD:BE:01"},
+    )
+    await hass.async_block_till_done()
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert len(config_entry.subentries) == 2
+
+
+@pytest.mark.usefixtures("mock_gateway")
 async def test_sensor_form_device_types(
     hass: HomeAssistant,
     mock_config_entry: MockConfigEntry,

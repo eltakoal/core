@@ -100,14 +100,18 @@ async def async_setup_entry(
         """Add the binary sensors of a device, unless they were added before."""
         if subentry.subentry_id in added_subentry_ids:
             return
+        device_type_id = subentry.data.get(CONF_DEVICE_TYPE_ID)
+        if device_type_id is None:
+            # So far the device only has entities that were configured one by one
+            return
         added_subentry_ids.add(subentry.subentry_id)
-        if subentry.data[CONF_DEVICE_TYPE_ID] == DEVICE_TYPE_ROCKER_SWITCH:
+        if device_type_id == DEVICE_TYPE_ROCKER_SWITCH:
             device_class = subentry.data.get(CONF_DEVICE_CLASS)
             async_add_entities(
                 [
                     EnOceanBinarySensor(
                         Address(subentry.data[CONF_ID]).bytelist,
-                        subentry.title,
+                        subentry.data.get(CONF_NAME, subentry.title),
                         BinarySensorDeviceClass(device_class) if device_class else None,
                     )
                 ],
