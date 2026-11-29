@@ -54,9 +54,22 @@
           "description": "Add a rocker switch, such as a wall switch. It gets a binary sensor, which you can rename afterwards, and fires the `button_pressed` event.",
           "title": "Add a rocker switch"
         },
+        "sensor": {
+          "data": {
+            "device_type_id": "Device type",
+            "id": "[%key:component::enocean::config_subentries::device::step::rocker_switch::data::id%]"
+          },
+          "data_description": {
+            "device_type_id": "The EnOcean Equipment Profile (EEP) of the device, which its manual gives, or its model. A room operating panel gets a sensor for its temperature and, if it measures it, its humidity; its other values are not supported yet.",
+            "id": "[%key:component::enocean::config_subentries::device::step::rocker_switch::data_description::id%]"
+          },
+          "description": "Add a device that reports values, such as a temperature sensor, an electricity meter or a window handle. It gets a sensor for each value.",
+          "title": "Add a sensor"
+        },
         "user": {
           "menu_options": {
             "rocker_switch": "Rocker switch",
+            "sensor": "Sensor",
             "water_sensor": "Water sensor"
           },
           "title": "Add an EnOcean device"
@@ -72,6 +85,18 @@
           },
           "description": "Add a water sensor. It gets a binary sensor that reports whether it detects water.",
           "title": "Add a water sensor"
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "window_state": {
+        "name": "Window state",
+        "state": {
+          "closed": "[%key:common::state::closed%]",
+          "open": "[%key:common::state::open%]",
+          "tilted": "Tilted"
         }
       }
     }

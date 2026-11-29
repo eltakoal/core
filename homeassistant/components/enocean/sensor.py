@@ -4,7 +4,15 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import override
 
-from enocean_async import EEP, EEP_SPECIFICATIONS
+from enocean_async import (
+    EEP,
+    EEP_SPECIFICATIONS,
+    DeviceAddress,
+    DeviceType,
+    Gateway,
+    Observable,
+    Observation,
+)
 from enocean_async.eep.handler import EEPHandler
 from enocean_async.eep.message import EEPMessage
 from enocean_async.protocol.erp1.telegram import ERP1Telegram
@@ -17,6 +25,7 @@ from homeassistant.components.sensor import (
     SensorEntityDescription,
     SensorStateClass,
 )
+from homeassistant.config_entries import ConfigSubentry
 from homeassistant.const import (
     CONF_DEVICE_CLASS,
     CONF_ID,
@@ -27,12 +36,24 @@ from homeassistant.const import (
     UnitOfPower,
     UnitOfTemperature,
 )
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv
-from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
+from homeassistant.helpers.entity_platform import (
+    AddConfigEntryEntitiesCallback,
+    AddEntitiesCallback,
+)
 from homeassistant.helpers.typing import ConfigType, DiscoveryInfoType
 
-from .entity import EnOceanEntity, combine_hex
+from . import EnOceanConfigEntry
+from .const import (
+    CONF_DEVICE_TYPE_ID,
+    DEVICE_TYPE_ROCKER_SWITCH,
+    OBSERVED_SENSORS,
+    SIGNAL_DEVICE_ADDED,
+    SUBENTRY_TYPE_DEVICE,
+)
+from .entity import EnOceanEntity, EnOceanObservedEntity, combine_hex, device_address
 
 CONF_MAX_TEMP = "max_temp"
 CONF_MIN_TEMP = "min_temp"
@@ -88,7 +109,6 @@ SENSOR_DESC_WINDOWHANDLE = EnOceanSensorEntityDescription(
     unique_id=lambda dev_id: f"{combine_hex(dev_id)}-{SENSOR_TYPE_WINDOWHANDLE}",
 )
 
-
 PLATFORM_SCHEMA = SENSOR_PLATFORM_SCHEMA.extend(
     {
         probatio.Required(CONF_ID): probatio.All(
@@ -143,6 +163,83 @@ def setup_platform(
         entities = [EnOceanWindowHandle(dev_id, dev_name, SENSOR_DESC_WINDOWHANDLE)]
 
     add_entities(entities)
+
+
+async def async_setup_entry(
+    hass: HomeAssistant,
+    config_entry: EnOceanConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
+    """Set up the sensors of the configured devices."""
+    added_subentry_ids: set[str] = set()
+
+    gateway = config_entry.runtime_data
+
+    @callback
+    def async_add_device(subentry: ConfigSubentry) -> None:
+        """Add the sensors of a device, unless they were added before."""
+        if subentry.subentry_id in added_subentry_ids:
+            return
+        added_subentry_ids.add(subentry.subentry_id)
+        if subentry.data[CONF_DEVICE_TYPE_ID] == DEVICE_TYPE_ROCKER_SWITCH:
+            return
+        address = device_address(subentry.data[CONF_ID])
+        if (device_spec := gateway.device_spec(address)) is None:
+            return
+        async_add_entities(
+            [
+                EnOceanObservedSensor(
+                    gateway,
+                    address,
+                    device_spec.device_type,
+                    subentry.title,
+                    entity.id,
+                    observable,
+                )
+                for entity in device_spec.entities
+                for observable in entity.observables
+                if observable in OBSERVED_SENSORS
+            ],
+            config_subentry_id=subentry.subentry_id,
+        )
+
+    for subentry in config_entry.get_subentries_of_type(SUBENTRY_TYPE_DEVICE):
+        async_add_device(subentry)
+
+    config_entry.async_on_unload(
+        async_dispatcher_connect(hass, SIGNAL_DEVICE_ADDED, async_add_device)
+    )
+
+
+class EnOceanObservedSensor(EnOceanObservedEntity, RestoreSensor):
+    """A value of a device the enocean-async library decodes."""
+
+    def __init__(
+        self,
+        gateway: Gateway,
+        address: DeviceAddress,
+        device_type: DeviceType,
+        device_name: str,
+        entity_key: str,
+        observable: Observable,
+    ) -> None:
+        """Initialize the sensor."""
+        super().__init__(gateway, address, device_type, device_name, entity_key)
+        self.entity_description = OBSERVED_SENSORS[observable]
+        self._observable = observable
+
+    @override
+    async def async_added_to_hass(self) -> None:
+        """Restore the last value: a device may send only when its value changes."""
+        if (last_sensor_data := await self.async_get_last_sensor_data()) is not None:
+            self._attr_native_value = last_sensor_data.native_value
+        await super().async_added_to_hass()
+
+    @override
+    def _update_from_observation(self, observation: Observation) -> None:
+        """Take the value the observation has for this sensor."""
+        if (value := observation.values.get(self._observable)) is not None:
+            self._attr_native_value = value
 
 
 class EnOceanSensor(EnOceanEntity, RestoreSensor):

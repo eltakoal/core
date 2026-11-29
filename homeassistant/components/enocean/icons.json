@@ -3,6 +3,9 @@
     "sensor": {
       "window_handle": {
         "default": "mdi:window-open-variant"
+      },
+      "window_state": {
+        "default": "mdi:window-open-variant"
       }
     }
   }

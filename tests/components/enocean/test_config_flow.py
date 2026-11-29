@@ -7,6 +7,7 @@ from enocean_async.protocol.erp1.rorg import RORG
 from enocean_async.protocol.erp1.telegram import ERP1Telegram
 import pytest
 from pytest_homeassistant.common import MockConfigEntry, async_capture_events
+from syrupy.assertion import SnapshotAssertion
 
 from homeassistant.components.binary_sensor import DOMAIN as BINARY_SENSOR_DOMAIN
 from homeassistant.components.enocean.config_flow import EnOceanFlowHandler
@@ -18,6 +19,7 @@ from homeassistant.components.enocean.const import (
     MANUFACTURER,
     SUBENTRY_TYPE_DEVICE,
 )
+from homeassistant.components.sensor import DOMAIN as SENSOR_DOMAIN
 from homeassistant.config_entries import (
     SOURCE_IMPORT,
     SOURCE_USB,
@@ -34,7 +36,7 @@ from homeassistant.const import (
     STATE_UNKNOWN,
 )
 from homeassistant.core import HomeAssistant
-from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.data_entry_flow import FlowResultType, InvalidData
 from homeassistant.helpers.service_info.usb import UsbServiceInfo
 
 DETECT_METHOD = "homeassistant.components.enocean.config_flow.detect_serial_protocol"
@@ -456,7 +458,7 @@ async def _open_add_device_form(
     )
     assert result["type"] is FlowResultType.MENU
     assert result["step_id"] == "user"
-    assert result["menu_options"] == ["rocker_switch", "water_sensor"]
+    assert result["menu_options"] == ["rocker_switch", "sensor", "water_sensor"]
 
     result = await hass.config_entries.subentries.async_configure(
         result["flow_id"], {"next_step_id": kind}
@@ -692,6 +694,13 @@ async def test_add_water_sensor(
 
 
 @pytest.mark.parametrize(
+    ("kind", "device_type_id"),
+    [
+        pytest.param("water_sensor", "ELTAKO/FWS81", id="water_sensor"),
+        pytest.param("sensor", "EEP/A5-02-05", id="sensor"),
+    ],
+)
+@pytest.mark.parametrize(
     "device_id",
     [
         pytest.param("nonsense", id="no_address"),
@@ -700,25 +709,29 @@ async def test_add_water_sensor(
     ],
 )
 @pytest.mark.usefixtures("mock_gateway")
-async def test_add_water_sensor_with_invalid_id(
-    hass: HomeAssistant, mock_config_entry: MockConfigEntry, device_id: str
+async def test_add_library_device_with_invalid_id(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    kind: str,
+    device_type_id: str,
+    device_id: str,
 ) -> None:
     """Test that an ID no EnOcean device can have is refused and can be corrected."""
-    result = await _start_add_device_flow(hass, mock_config_entry, "water_sensor")
+    result = await _start_add_device_flow(hass, mock_config_entry, kind)
 
     result = await hass.config_entries.subentries.async_configure(
         result["flow_id"],
-        user_input={CONF_DEVICE_TYPE_ID: "ELTAKO/FWS81", CONF_ID: device_id},
+        user_input={CONF_DEVICE_TYPE_ID: device_type_id, CONF_ID: device_id},
     )
 
     assert result["type"] is FlowResultType.FORM
-    assert result["step_id"] == "water_sensor"
+    assert result["step_id"] == kind
     assert result["errors"] == {CONF_ID: "invalid_device_id"}
     assert not mock_config_entry.subentries
 
     result = await hass.config_entries.subentries.async_configure(
         result["flow_id"],
-        user_input={CONF_DEVICE_TYPE_ID: "ELTAKO/FWS81", CONF_ID: "DE:AD:BE:EF"},
+        user_input={CONF_DEVICE_TYPE_ID: device_type_id, CONF_ID: "DE:AD:BE:EF"},
     )
     await hass.async_block_till_done()
 
@@ -782,3 +795,147 @@ async def test_add_water_sensor_that_sends_from_a_base_address(
         BaseAddress("FF:D6:30:01"), DEVICE_TYPES["ELTAKO/FWS81"]
     )
     assert hass.states.get("binary_sensor.eltako_fws81_ff_d6_30_01_moisture")
+
+
+@pytest.mark.parametrize(
+    ("device_type_id", "title", "entity_ids"),
+    [
+        pytest.param(
+            "EEP/A5-02-05",
+            "A5-02-05 DE:AD:BE:EF",
+            ["sensor.a5_02_05_de_ad_be_ef_temperature"],
+            id="temperature",
+        ),
+        pytest.param(
+            "EEP/A5-04-01",
+            "A5-04-01 DE:AD:BE:EF",
+            [
+                "sensor.a5_04_01_de_ad_be_ef_humidity",
+                "sensor.a5_04_01_de_ad_be_ef_temperature",
+            ],
+            id="temperature_and_humidity",
+        ),
+        pytest.param(
+            "EEP/A5-12-01",
+            "A5-12-01 DE:AD:BE:EF",
+            [
+                "sensor.a5_12_01_de_ad_be_ef_energy",
+                "sensor.a5_12_01_de_ad_be_ef_power",
+            ],
+            id="electricity_meter",
+        ),
+        pytest.param(
+            "EEP/F6-10-00",
+            "F6-10-00 DE:AD:BE:EF",
+            ["sensor.f6_10_00_de_ad_be_ef_window_state"],
+            id="window_handle",
+        ),
+        pytest.param(
+            "NODON/STP-2-1-05",
+            "NodOn STP-2-1-05 DE:AD:BE:EF",
+            ["sensor.nodon_stp_2_1_05_de_ad_be_ef_temperature"],
+            id="product_of_a_manufacturer",
+        ),
+        pytest.param(
+            "EEP/A5-10-06",
+            "A5-10-06 DE:AD:BE:EF",
+            ["sensor.a5_10_06_de_ad_be_ef_temperature"],
+            id="room_panel",
+        ),
+        pytest.param(
+            "EEP/A5-10-12",
+            "A5-10-12 DE:AD:BE:EF",
+            [
+                "sensor.a5_10_12_de_ad_be_ef_humidity",
+                "sensor.a5_10_12_de_ad_be_ef_temperature",
+            ],
+            id="room_panel_with_humidity",
+        ),
+    ],
+)
+async def test_add_sensor(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_gateway: Mock,
+    device_type_id: str,
+    title: str,
+    entity_ids: list[str],
+) -> None:
+    """Test that a device added as a sensor gets a sensor for each of its values.
+
+    A room panel gets its temperature and humidity; its other values have no entity.
+    """
+    result = await _start_add_device_flow(hass, mock_config_entry, "sensor")
+
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"],
+        user_input={CONF_DEVICE_TYPE_ID: device_type_id, CONF_ID: "de:ad:be:ef"},
+    )
+    await hass.async_block_till_done()
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    (subentry,) = mock_config_entry.subentries.values()
+    assert subentry.subentry_type == SUBENTRY_TYPE_DEVICE
+    assert subentry.title == title
+    assert subentry.unique_id == "DE:AD:BE:EF"
+    assert subentry.data == {
+        CONF_ID: "DE:AD:BE:EF",
+        CONF_DEVICE_TYPE_ID: device_type_id,
+    }
+
+    assert sorted(hass.states.async_entity_ids(SENSOR_DOMAIN)) == entity_ids
+    assert not hass.states.async_entity_ids(BINARY_SENSOR_DOMAIN)
+
+    # the library decodes the device, and the gateway keeps running
+    mock_gateway.add_device.assert_called_once_with(
+        EURID("DE:AD:BE:EF"), DEVICE_TYPES[device_type_id]
+    )
+    assert mock_gateway.start.call_count == 1
+    mock_gateway.stop.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "device_type_id",
+    [
+        pytest.param("EEP/D2-01-07", id="actuator_that_also_measures"),
+        pytest.param("EEP/A5-08-01", id="device_with_values_without_a_sensor"),
+        pytest.param(DEVICE_TYPE_ROCKER_SWITCH, id="rocker_switch"),
+        pytest.param("ELTAKO/FWS81", id="water_sensor"),
+        pytest.param("EEP/A5-10-15", id="room_panel_yaml_never_supported"),
+        pytest.param(
+            "EEP/A5-30-03", id="device_with_inputs_the_library_has_no_entity_for"
+        ),
+    ],
+)
+@pytest.mark.usefixtures("mock_gateway")
+async def test_sensor_form_offers_sensors_only(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry, device_type_id: str
+) -> None:
+    """Test that only a device of which every value has a sensor can be chosen."""
+    assert device_type_id in DEVICE_TYPES
+    result = await _start_add_device_flow(hass, mock_config_entry, "sensor")
+
+    with pytest.raises(InvalidData):
+        await hass.config_entries.subentries.async_configure(
+            result["flow_id"],
+            user_input={CONF_DEVICE_TYPE_ID: device_type_id, CONF_ID: "DE:AD:BE:EF"},
+        )
+
+    assert not mock_config_entry.subentries
+
+
+@pytest.mark.usefixtures("mock_gateway")
+async def test_sensor_form_device_types(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    snapshot: SnapshotAssertion,
+) -> None:
+    """Test which device types of the library's catalog can be added as a sensor.
+
+    The list is calculated from the catalog, so a new version of the library can
+    change it.
+    """
+    result = await _start_add_device_flow(hass, mock_config_entry, "sensor")
+
+    selector = result["data_schema"].schema[CONF_DEVICE_TYPE_ID]
+    assert selector.config["options"] == snapshot

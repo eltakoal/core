@@ -6,6 +6,7 @@ from typing import Any, override
 
 from enocean_async import (
     DEVICE_TYPES,
+    EEP_SPECIFICATIONS,
     DeviceType,
     SerialProtocol,
     detect_serial_protocol,
@@ -45,10 +46,21 @@ from .const import (
     ERROR_INVALID_DONGLE_PATH,
     LOGGER,
     MANUFACTURER,
+    OBSERVED_SENSORS,
     SUBENTRY_TYPE_DEVICE,
     WATER_SENSOR_DEVICE_TYPES,
 )
 from .entity import device_address
+
+# Room operating panels (A5-10-01 to A5-10-14) can be added as sensors for their
+# temperature and humidity, which the YAML sensors read from them. Their other
+# values have no entities yet.
+ROOM_PANEL_DEVICE_TYPES = [
+    f"EEP/A5-10-{eep_type:02X}" for eep_type in (*range(0x01, 0x0E), *range(0x10, 0x15))
+]
+# The library only has an entity for the temperature of this profile, not for
+# its digital inputs
+NOT_ONLY_A_SENSOR = {"EEP/A5-30-03"}
 
 MANUAL_SCHEMA = probatio.Schema(
     {
@@ -71,29 +83,78 @@ ROCKER_SWITCH_SCHEMA = probatio.Schema(
 )
 
 
-def _device_type_label(device_type: DeviceType) -> str:
-    """Return the name of a device type of the library for the user."""
+def _device_type_name(device_type: DeviceType) -> str:
+    """Return a short name of a device type of the library."""
     if device_type.manufacturer is not None:
         return f"{device_type.manufacturer.display_name} {device_type.model}"
-    return device_type.model
+    return str(device_type.eep)
 
 
-WATER_SENSOR_SCHEMA = probatio.Schema(
-    {
-        probatio.Required(CONF_DEVICE_TYPE_ID): SelectSelector(
-            SelectSelectorConfig(
-                options=[
-                    SelectOptionDict(
-                        value=device_type_id,
-                        label=_device_type_label(DEVICE_TYPES[device_type_id]),
-                    )
-                    for device_type_id in WATER_SENSOR_DEVICE_TYPES
-                ],
-                mode=SelectSelectorMode.LIST,
-            )
-        ),
-        probatio.Required(CONF_ID): cv.string,
+def _device_type_label(device_type: DeviceType) -> str:
+    """Return how a device type of the library is offered to the user."""
+    name = _device_type_name(device_type)
+    if device_type.manufacturer is not None:
+        return name
+    return f"{name} {device_type.model}"
+
+
+def _is_sensor(device_type: DeviceType) -> bool:
+    """Return whether a device only reports, and every value it reports has a sensor."""
+    if device_type.id in NOT_ONLY_A_SENSOR:
+        return False
+    entities = EEP_SPECIFICATIONS[device_type.eep].entities
+    observables = {
+        observable for entity in entities for observable in entity.observables
     }
+    return (
+        bool(observables)
+        and observables <= OBSERVED_SENSORS.keys()
+        and not any(entity.actions for entity in entities)
+    )
+
+
+def _device_schema(
+    device_type_ids: list[str], mode: SelectSelectorMode, *, sort: bool
+) -> probatio.Schema:
+    """Return the form that asks for one of the device types and the ID of a device."""
+    return probatio.Schema(
+        {
+            probatio.Required(CONF_DEVICE_TYPE_ID): SelectSelector(
+                SelectSelectorConfig(
+                    options=[
+                        SelectOptionDict(
+                            value=device_type_id,
+                            label=_device_type_label(DEVICE_TYPES[device_type_id]),
+                        )
+                        for device_type_id in device_type_ids
+                    ],
+                    mode=mode,
+                    sort=sort,
+                )
+            ),
+            probatio.Required(CONF_ID): cv.string,
+        }
+    )
+
+
+WATER_SENSOR_SCHEMA = _device_schema(
+    WATER_SENSOR_DEVICE_TYPES, SelectSelectorMode.LIST, sort=False
+)
+SENSOR_SCHEMA = _device_schema(
+    list(
+        dict.fromkeys(
+            [
+                *(
+                    device_type_id
+                    for device_type_id, device_type in DEVICE_TYPES.items()
+                    if _is_sensor(device_type)
+                ),
+                *ROOM_PANEL_DEVICE_TYPES,
+            ]
+        )
+    ),
+    SelectSelectorMode.DROPDOWN,
+    sort=True,
 )
 
 
@@ -281,7 +342,7 @@ class EnOceanDeviceSubentryFlowHandler(ConfigSubentryFlow):
     ) -> SubentryFlowResult:
         """Let the user choose the kind of device to add."""
         return self.async_show_menu(
-            step_id="user", menu_options=["rocker_switch", "water_sensor"]
+            step_id="user", menu_options=["rocker_switch", "sensor", "water_sensor"]
         )
 
     def _is_configured(self, address: str) -> bool:
@@ -323,10 +384,29 @@ class EnOceanDeviceSubentryFlowHandler(ConfigSubentryFlow):
             errors=errors,
         )
 
+    async def async_step_sensor(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        """Add a device that reports values, such as a temperature sensor."""
+        return await self._async_step_library_device(
+            "sensor", SENSOR_SCHEMA, user_input
+        )
+
     async def async_step_water_sensor(
         self, user_input: dict[str, Any] | None = None
     ) -> SubentryFlowResult:
-        """Add a water sensor, which the enocean-async library decodes."""
+        """Add a water sensor."""
+        return await self._async_step_library_device(
+            "water_sensor", WATER_SENSOR_SCHEMA, user_input
+        )
+
+    async def _async_step_library_device(
+        self,
+        step_id: str,
+        schema: probatio.Schema,
+        user_input: dict[str, Any] | None,
+    ) -> SubentryFlowResult:
+        """Add a device of a type which the enocean-async library decodes."""
         errors: dict[str, str] = {}
         if user_input is not None:
             try:
@@ -338,17 +418,15 @@ class EnOceanDeviceSubentryFlowHandler(ConfigSubentryFlow):
                     errors[CONF_ID] = "already_configured_device"
                 else:
                     device_type_id = user_input[CONF_DEVICE_TYPE_ID]
-                    label = _device_type_label(DEVICE_TYPES[device_type_id])
+                    name = _device_type_name(DEVICE_TYPES[device_type_id])
                     return self.async_create_entry(
-                        title=f"{label} {address}",
+                        title=f"{name} {address}",
                         data={CONF_ID: address, CONF_DEVICE_TYPE_ID: device_type_id},
                         unique_id=address,
                     )
 
         return self.async_show_form(
-            step_id="water_sensor",
-            data_schema=self.add_suggested_values_to_schema(
-                WATER_SENSOR_SCHEMA, user_input
-            ),
+            step_id=step_id,
+            data_schema=self.add_suggested_values_to_schema(schema, user_input),
             errors=errors,
         )
