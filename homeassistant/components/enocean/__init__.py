@@ -7,7 +7,7 @@ from homeassistant.config_entries import SOURCE_IMPORT, ConfigEntry
 from homeassistant.const import CONF_DEVICE, CONF_ID
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryNotReady
-from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import config_validation as cv, device_registry as dr
 from homeassistant.helpers.dispatcher import (
     async_dispatcher_connect,
     async_dispatcher_send,
@@ -128,8 +128,28 @@ async def _async_update_listener(
     their entities take the new title of a renamed device.
     """
     _async_register_devices(config_entry)
+    _async_rename_devices(hass, config_entry)
     for subentry in config_entry.get_subentries_of_type(SUBENTRY_TYPE_DEVICE):
         async_dispatcher_send(hass, SIGNAL_DEVICE_ADDED, subentry)
+
+
+@callback
+def _async_rename_devices(
+    hass: HomeAssistant, config_entry: EnOceanConfigEntry
+) -> None:
+    """Give each device in the device registry the title of its subentry.
+
+    Entities with a device take their name from it, so a renamed subentry
+    renames them without a reload.
+    """
+    device_registry = dr.async_get(hass)
+    for subentry in config_entry.get_subentries_of_type(SUBENTRY_TYPE_DEVICE):
+        device = device_registry.async_get_device_by_identifier(
+            (DOMAIN, str(device_address(subentry.data[CONF_ID]))),
+            config_entry.entry_id,
+        )
+        if device is not None and device.name != subentry.title:
+            device_registry.async_update_device(device.id, name=subentry.title)
 
 
 async def async_unload_entry(

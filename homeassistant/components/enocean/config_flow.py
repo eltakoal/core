@@ -62,6 +62,15 @@ ROOM_PANEL_DEVICE_TYPES = [
 # its digital inputs
 NOT_ONLY_A_SENSOR = {"EEP/A5-30-03"}
 
+# The profiles the products of the library's catalog use. A manufacturer's variant
+# of a profile is offered through these products, which name the device and its
+# operating mode, and on its own only when no product uses it.
+PRODUCT_EEPS = {
+    device_type.eep
+    for device_type in DEVICE_TYPES.values()
+    if device_type.manufacturer is not None
+}
+
 MANUAL_SCHEMA = probatio.Schema(
     {
         probatio.Required(CONF_DEVICE): cv.string,
@@ -91,11 +100,37 @@ def _device_type_name(device_type: DeviceType) -> str:
 
 
 def _device_type_label(device_type: DeviceType) -> str:
-    """Return how a device type of the library is offered to the user."""
+    """Return how a device type of the library is offered to the user.
+
+    A product shows its manufacturer, model and description, a profile its EEP
+    and name, so that a search in the list finds either.
+    """
+    if device_type.manufacturer is None:
+        return f"EEP {device_type.eep} – {device_type.model}"
     name = _device_type_name(device_type)
-    if device_type.manufacturer is not None:
+    if not device_type.description:
         return name
-    return f"{name} {device_type.model}"
+    return f"{name} – {device_type.description}"
+
+
+def _is_offered(device_type: DeviceType) -> bool:
+    """Return whether a device type is offered on its own in a list of devices."""
+    return not (
+        device_type.manufacturer is None
+        and device_type.eep.manufacturer is not None
+        and device_type.eep in PRODUCT_EEPS
+    )
+
+
+def _products_first(device_type_ids: list[str]) -> list[str]:
+    """Return the device types ordered by label, the products before the profiles."""
+    return sorted(
+        device_type_ids,
+        key=lambda device_type_id: (
+            DEVICE_TYPES[device_type_id].manufacturer is None,
+            _device_type_label(DEVICE_TYPES[device_type_id]).casefold(),
+        ),
+    )
 
 
 def _is_sensor(device_type: DeviceType) -> bool:
@@ -141,20 +176,22 @@ WATER_SENSOR_SCHEMA = _device_schema(
     WATER_SENSOR_DEVICE_TYPES, SelectSelectorMode.LIST, sort=False
 )
 SENSOR_SCHEMA = _device_schema(
-    list(
-        dict.fromkeys(
-            [
-                *(
-                    device_type_id
-                    for device_type_id, device_type in DEVICE_TYPES.items()
-                    if _is_sensor(device_type)
-                ),
-                *ROOM_PANEL_DEVICE_TYPES,
-            ]
+    _products_first(
+        list(
+            dict.fromkeys(
+                [
+                    *(
+                        device_type_id
+                        for device_type_id, device_type in DEVICE_TYPES.items()
+                        if _is_sensor(device_type) and _is_offered(device_type)
+                    ),
+                    *ROOM_PANEL_DEVICE_TYPES,
+                ]
+            )
         )
     ),
     SelectSelectorMode.DROPDOWN,
-    sort=True,
+    sort=False,
 )
 
 

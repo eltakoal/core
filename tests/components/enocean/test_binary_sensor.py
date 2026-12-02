@@ -659,6 +659,49 @@ async def test_water_sensor_device(
     assert device.config_subentry_id == subentry_id
 
 
+async def test_renaming_a_water_sensor_renames_its_device(
+    hass: HomeAssistant, device_registry: dr.DeviceRegistry, mock_gateway: Mock
+) -> None:
+    """Test that a renamed water sensor renames its device without a reload."""
+    config_entry = await _setup_water_sensor(hass)
+
+    (subentry,) = config_entry.subentries.values()
+    hass.config_entries.async_update_subentry(config_entry, subentry, title="Basement")
+    await hass.async_block_till_done()
+
+    device = device_registry.async_get_device_by_identifier(
+        (DOMAIN, DEVICE_ADDRESS), config_entry.entry_id
+    )
+    assert device.name == "Basement"
+    assert hass.states.get(WATER_SENSOR).attributes[ATTR_FRIENDLY_NAME] == (
+        "Basement Moisture"
+    )
+    assert mock_gateway.start.call_count == 1
+    mock_gateway.stop.assert_not_called()
+
+
+@pytest.mark.usefixtures("mock_gateway")
+async def test_renaming_a_water_sensor_keeps_the_name_the_user_gave(
+    hass: HomeAssistant, device_registry: dr.DeviceRegistry
+) -> None:
+    """Test that a name the user gave the device still wins after a rename."""
+    config_entry = await _setup_water_sensor(hass)
+    device = device_registry.async_get_device_by_identifier(
+        (DOMAIN, DEVICE_ADDRESS), config_entry.entry_id
+    )
+    device_registry.async_update_device(device.id, name_by_user="Laundry")
+
+    (subentry,) = config_entry.subentries.values()
+    hass.config_entries.async_update_subentry(config_entry, subentry, title="Basement")
+    await hass.async_block_till_done()
+
+    device = device_registry.async_get(device.id)
+    assert (device.name, device.name_by_user) == ("Basement", "Laundry")
+    assert hass.states.get(WATER_SENSOR).attributes[ATTR_FRIENDLY_NAME] == (
+        "Laundry Moisture"
+    )
+
+
 async def test_water_sensor_follows_the_gateway_connection(
     hass: HomeAssistant, mock_gateway: Mock
 ) -> None:

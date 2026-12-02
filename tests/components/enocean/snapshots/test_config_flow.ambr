@@ -2,208 +2,248 @@
 # name: test_sensor_form_device_types
   list([
     dict({
-      'label': 'A5-02-01 Temperature sensor, range -40.0°C to 0.0°C',
-      'value': 'EEP/A5-02-01',
+      'label': 'Eltako FFG7B – Wireless window handle sensor, switched with the magnet to window handle telegrams (F6-10-00), with or without cyclic sending',
+      'value': 'ELTAKO/FFG7B/F6-10-00',
     }),
     dict({
-      'label': 'A5-02-02 Temperature sensor, range -30.0°C to 10.0°C',
-      'value': 'EEP/A5-02-02',
+      'label': 'Eltako FFT55EB – Wireless humidity temperature sensor in E-Design55 (factory setting)',
+      'value': 'ELTAKO/FFT55EB',
     }),
     dict({
-      'label': 'A5-02-03 Temperature sensor, range -20.0°C to 20.0°C',
-      'value': 'EEP/A5-02-03',
+      'label': 'Eltako FFT55EB – Wireless humidity temperature sensor in E-Design55, jumper on both pins (A5-04-03)',
+      'value': 'ELTAKO/FFT55EB/A5-04-03',
     }),
     dict({
-      'label': 'A5-02-04 Temperature sensor, range -10.0°C to 30.0°C',
-      'value': 'EEP/A5-02-04',
+      'label': 'Eltako FFT60SB – Wireless humidity temperature sensor indoors and outdoors with solar cell and battery (factory setting)',
+      'value': 'ELTAKO/FFT60SB',
     }),
     dict({
-      'label': 'A5-02-05 Temperature sensor, range 0.0°C to 40.0°C',
-      'value': 'EEP/A5-02-05',
+      'label': 'Eltako FFT60SB – Wireless humidity temperature sensor indoors and outdoors with solar cell and battery, slide switch set to A5-04-03',
+      'value': 'ELTAKO/FFT60SB/A5-04-03',
     }),
     dict({
-      'label': 'A5-02-06 Temperature sensor, range 10.0°C to 50.0°C',
-      'value': 'EEP/A5-02-06',
+      'label': 'Eltako FFTE – Wireless window/door contact',
+      'value': 'ELTAKO/FFTE',
     }),
     dict({
-      'label': 'A5-02-07 Temperature sensor, range 20.0°C to 60.0°C',
-      'value': 'EEP/A5-02-07',
+      'label': 'Eltako FTFB – Wireless temperature+humidity sensor (factory setting)',
+      'value': 'ELTAKO/FTFB',
     }),
     dict({
-      'label': 'A5-02-08 Temperature sensor, range 30.0°C to 70.0°C',
-      'value': 'EEP/A5-02-08',
+      'label': 'Eltako FTFB – Wireless temperature+humidity sensor, jumper on both pins (A5-04-03)',
+      'value': 'ELTAKO/FTFB/A5-04-03',
     }),
     dict({
-      'label': 'A5-02-09 Temperature sensor, range 40.0°C to 80.0°C',
-      'value': 'EEP/A5-02-09',
+      'label': 'Eltako FTFSB – Wireless temperature+humidity sensor with solar cell and battery (factory setting)',
+      'value': 'ELTAKO/FTFSB',
     }),
     dict({
-      'label': 'A5-02-0A Temperature sensor, range 50.0°C to 90.0°C',
-      'value': 'EEP/A5-02-0A',
+      'label': 'Eltako FTFSB – Wireless temperature+humidity sensor with solar cell and battery, slide switch set to A5-04-03',
+      'value': 'ELTAKO/FTFSB/A5-04-03',
     }),
     dict({
-      'label': 'A5-02-0B Temperature sensor, range 60.0°C to 100.0°C',
-      'value': 'EEP/A5-02-0B',
+      'label': 'Eltako FTKE – Wireless window/door contact with energy generator',
+      'value': 'ELTAKO/FTKE',
     }),
     dict({
-      'label': 'A5-02-10 Temperature sensor, range -60.0°C to 20.0°C',
-      'value': 'EEP/A5-02-10',
-    }),
-    dict({
-      'label': 'A5-02-11 Temperature sensor, range -50.0°C to 30.0°C',
-      'value': 'EEP/A5-02-11',
-    }),
-    dict({
-      'label': 'A5-02-12 Temperature sensor, range -40.0°C to 40.0°C',
-      'value': 'EEP/A5-02-12',
-    }),
-    dict({
-      'label': 'A5-02-13 Temperature sensor, range -30.0°C to 50.0°C',
-      'value': 'EEP/A5-02-13',
-    }),
-    dict({
-      'label': 'A5-02-14 Temperature sensor, range -20.0°C to 60.0°C',
-      'value': 'EEP/A5-02-14',
-    }),
-    dict({
-      'label': 'A5-02-15 Temperature sensor, range -10.0°C to 70.0°C',
-      'value': 'EEP/A5-02-15',
-    }),
-    dict({
-      'label': 'A5-02-16 Temperature sensor, range 0.0°C to 80.0°C',
-      'value': 'EEP/A5-02-16',
-    }),
-    dict({
-      'label': 'A5-02-17 Temperature sensor, range 10.0°C to 90.0°C',
-      'value': 'EEP/A5-02-17',
-    }),
-    dict({
-      'label': 'A5-02-18 Temperature sensor, range 20.0°C to 100.0°C',
-      'value': 'EEP/A5-02-18',
-    }),
-    dict({
-      'label': 'A5-02-19 Temperature sensor, range 30.0°C to 110.0°C',
-      'value': 'EEP/A5-02-19',
-    }),
-    dict({
-      'label': 'A5-02-1A Temperature sensor, range 40.0°C to 120.0°C',
-      'value': 'EEP/A5-02-1A',
-    }),
-    dict({
-      'label': 'A5-02-1B Temperature sensor, range 50.0°C to 130.0°C',
-      'value': 'EEP/A5-02-1B',
-    }),
-    dict({
-      'label': 'A5-02-20 10 bit temperature sensor, range -10.0°C to 41.2°C',
-      'value': 'EEP/A5-02-20',
-    }),
-    dict({
-      'label': 'A5-02-30 10 bit temperature sensor, range -40.0°C to 62.3°C',
-      'value': 'EEP/A5-02-30',
-    }),
-    dict({
-      'label': 'A5-04-01 Temperature and humidity sensor, range 0.0°C to 40.0°C and 0% to 100%',
-      'value': 'EEP/A5-04-01',
-    }),
-    dict({
-      'label': 'A5-04-02 Temperature and humidity sensor, range -20.0°C to 60.0°C and 0% to 100%',
-      'value': 'EEP/A5-04-02',
-    }),
-    dict({
-      'label': 'A5-04-03 Temperature and humidity sensor, range -20°C to 60°C 10bit-measurement and 0% to 100%',
-      'value': 'EEP/A5-04-03',
-    }),
-    dict({
-      'label': 'A5-12-01 Automated meter reading (AMR), electricity',
-      'value': 'EEP/A5-12-01',
-    }),
-    dict({
-      'label': 'F6-10-00 Window handle',
-      'value': 'EEP/F6-10-00',
-    }),
-    dict({
-      'label': 'F6-10-00.ELTAKO Window handle (Eltako variant)',
-      'value': 'ELTAKO/F6-10-00',
-    }),
-    dict({
-      'label': 'Hoppe Holding AG SecuSignal',
+      'label': 'Hoppe Holding AG SecuSignal – Wireless window handle',
       'value': 'HOPPE/SECUSIGNAL',
     }),
     dict({
-      'label': 'NodOn STP-2-1-05',
+      'label': 'NodOn STP-2-1-05 – Temperature sensor 0.0 - 40.0 °C',
       'value': 'NODON/STP-2-1-05',
     }),
     dict({
-      'label': 'A5-10-01 Room operating panel – temperature sensor, set point, fan speed and occupancy control',
+      'label': 'EEP A5-02-01 – Temperature sensor, range -40.0°C to 0.0°C',
+      'value': 'EEP/A5-02-01',
+    }),
+    dict({
+      'label': 'EEP A5-02-02 – Temperature sensor, range -30.0°C to 10.0°C',
+      'value': 'EEP/A5-02-02',
+    }),
+    dict({
+      'label': 'EEP A5-02-03 – Temperature sensor, range -20.0°C to 20.0°C',
+      'value': 'EEP/A5-02-03',
+    }),
+    dict({
+      'label': 'EEP A5-02-04 – Temperature sensor, range -10.0°C to 30.0°C',
+      'value': 'EEP/A5-02-04',
+    }),
+    dict({
+      'label': 'EEP A5-02-05 – Temperature sensor, range 0.0°C to 40.0°C',
+      'value': 'EEP/A5-02-05',
+    }),
+    dict({
+      'label': 'EEP A5-02-06 – Temperature sensor, range 10.0°C to 50.0°C',
+      'value': 'EEP/A5-02-06',
+    }),
+    dict({
+      'label': 'EEP A5-02-07 – Temperature sensor, range 20.0°C to 60.0°C',
+      'value': 'EEP/A5-02-07',
+    }),
+    dict({
+      'label': 'EEP A5-02-08 – Temperature sensor, range 30.0°C to 70.0°C',
+      'value': 'EEP/A5-02-08',
+    }),
+    dict({
+      'label': 'EEP A5-02-09 – Temperature sensor, range 40.0°C to 80.0°C',
+      'value': 'EEP/A5-02-09',
+    }),
+    dict({
+      'label': 'EEP A5-02-0A – Temperature sensor, range 50.0°C to 90.0°C',
+      'value': 'EEP/A5-02-0A',
+    }),
+    dict({
+      'label': 'EEP A5-02-0B – Temperature sensor, range 60.0°C to 100.0°C',
+      'value': 'EEP/A5-02-0B',
+    }),
+    dict({
+      'label': 'EEP A5-02-10 – Temperature sensor, range -60.0°C to 20.0°C',
+      'value': 'EEP/A5-02-10',
+    }),
+    dict({
+      'label': 'EEP A5-02-11 – Temperature sensor, range -50.0°C to 30.0°C',
+      'value': 'EEP/A5-02-11',
+    }),
+    dict({
+      'label': 'EEP A5-02-12 – Temperature sensor, range -40.0°C to 40.0°C',
+      'value': 'EEP/A5-02-12',
+    }),
+    dict({
+      'label': 'EEP A5-02-13 – Temperature sensor, range -30.0°C to 50.0°C',
+      'value': 'EEP/A5-02-13',
+    }),
+    dict({
+      'label': 'EEP A5-02-14 – Temperature sensor, range -20.0°C to 60.0°C',
+      'value': 'EEP/A5-02-14',
+    }),
+    dict({
+      'label': 'EEP A5-02-15 – Temperature sensor, range -10.0°C to 70.0°C',
+      'value': 'EEP/A5-02-15',
+    }),
+    dict({
+      'label': 'EEP A5-02-16 – Temperature sensor, range 0.0°C to 80.0°C',
+      'value': 'EEP/A5-02-16',
+    }),
+    dict({
+      'label': 'EEP A5-02-17 – Temperature sensor, range 10.0°C to 90.0°C',
+      'value': 'EEP/A5-02-17',
+    }),
+    dict({
+      'label': 'EEP A5-02-18 – Temperature sensor, range 20.0°C to 100.0°C',
+      'value': 'EEP/A5-02-18',
+    }),
+    dict({
+      'label': 'EEP A5-02-19 – Temperature sensor, range 30.0°C to 110.0°C',
+      'value': 'EEP/A5-02-19',
+    }),
+    dict({
+      'label': 'EEP A5-02-1A – Temperature sensor, range 40.0°C to 120.0°C',
+      'value': 'EEP/A5-02-1A',
+    }),
+    dict({
+      'label': 'EEP A5-02-1B – Temperature sensor, range 50.0°C to 130.0°C',
+      'value': 'EEP/A5-02-1B',
+    }),
+    dict({
+      'label': 'EEP A5-02-20 – 10 bit temperature sensor, range -10.0°C to 41.2°C',
+      'value': 'EEP/A5-02-20',
+    }),
+    dict({
+      'label': 'EEP A5-02-30 – 10 bit temperature sensor, range -40.0°C to 62.3°C',
+      'value': 'EEP/A5-02-30',
+    }),
+    dict({
+      'label': 'EEP A5-04-01 – Temperature and humidity sensor, range 0.0°C to 40.0°C and 0% to 100%',
+      'value': 'EEP/A5-04-01',
+    }),
+    dict({
+      'label': 'EEP A5-04-02 – Temperature and humidity sensor, range -20.0°C to 60.0°C and 0% to 100%',
+      'value': 'EEP/A5-04-02',
+    }),
+    dict({
+      'label': 'EEP A5-04-03 – Temperature and humidity sensor, range -20°C to 60°C 10bit-measurement and 0% to 100%',
+      'value': 'EEP/A5-04-03',
+    }),
+    dict({
+      'label': 'EEP A5-10-01 – Room operating panel – temperature sensor, set point, fan speed and occupancy control',
       'value': 'EEP/A5-10-01',
     }),
     dict({
-      'label': 'A5-10-02 Room operating panel – temperature sensor, set point, fan speed and day/night control',
+      'label': 'EEP A5-10-02 – Room operating panel – temperature sensor, set point, fan speed and day/night control',
       'value': 'EEP/A5-10-02',
     }),
     dict({
-      'label': 'A5-10-03 Room operating panel – temperature sensor and set point control',
+      'label': 'EEP A5-10-03 – Room operating panel – temperature sensor and set point control',
       'value': 'EEP/A5-10-03',
     }),
     dict({
-      'label': 'A5-10-04 Room operating panel – temperature sensor, set point and fan speed control',
+      'label': 'EEP A5-10-04 – Room operating panel – temperature sensor, set point and fan speed control',
       'value': 'EEP/A5-10-04',
     }),
     dict({
-      'label': 'A5-10-05 Room operating panel – temperature sensor, set point and occupancy control',
+      'label': 'EEP A5-10-05 – Room operating panel – temperature sensor, set point and occupancy control',
       'value': 'EEP/A5-10-05',
     }),
     dict({
-      'label': 'A5-10-06 Room operating panel – temperature sensor, set point and day/night control',
+      'label': 'EEP A5-10-06 – Room operating panel – temperature sensor, set point and day/night control',
       'value': 'EEP/A5-10-06',
     }),
     dict({
-      'label': 'A5-10-07 Room operating panel – temperature sensor and fan speed control',
+      'label': 'EEP A5-10-07 – Room operating panel – temperature sensor and fan speed control',
       'value': 'EEP/A5-10-07',
     }),
     dict({
-      'label': 'A5-10-08 Room operating panel – temperature sensor, fan speed and occupancy control',
+      'label': 'EEP A5-10-08 – Room operating panel – temperature sensor, fan speed and occupancy control',
       'value': 'EEP/A5-10-08',
     }),
     dict({
-      'label': 'A5-10-09 Room operating panel – temperature sensor, fan speed and day/night control',
+      'label': 'EEP A5-10-09 – Room operating panel – temperature sensor, fan speed and day/night control',
       'value': 'EEP/A5-10-09',
     }),
     dict({
-      'label': 'A5-10-0A Room operating panel – temperature sensor, set point adjust and single input contact',
+      'label': 'EEP A5-10-0A – Room operating panel – temperature sensor, set point adjust and single input contact',
       'value': 'EEP/A5-10-0A',
     }),
     dict({
-      'label': 'A5-10-0B Room operating panel – temperature sensor and single input contact',
+      'label': 'EEP A5-10-0B – Room operating panel – temperature sensor and single input contact',
       'value': 'EEP/A5-10-0B',
     }),
     dict({
-      'label': 'A5-10-0C Room operating panel – temperature sensor and occupancy control',
+      'label': 'EEP A5-10-0C – Room operating panel – temperature sensor and occupancy control',
       'value': 'EEP/A5-10-0C',
     }),
     dict({
-      'label': 'A5-10-0D Room operating panel – temperature sensor and day/night control',
+      'label': 'EEP A5-10-0D – Room operating panel – temperature sensor and day/night control',
       'value': 'EEP/A5-10-0D',
     }),
     dict({
-      'label': 'A5-10-10 Room operating panel – temperature and humidity sensor, set point and occupancy control',
+      'label': 'EEP A5-10-10 – Room operating panel – temperature and humidity sensor, set point and occupancy control',
       'value': 'EEP/A5-10-10',
     }),
     dict({
-      'label': 'A5-10-11 Room operating panel – temperature and humidity sensor, set point and day/night control',
+      'label': 'EEP A5-10-11 – Room operating panel – temperature and humidity sensor, set point and day/night control',
       'value': 'EEP/A5-10-11',
     }),
     dict({
-      'label': 'A5-10-12 Room operating panel – temperature and humidity sensor and set point',
+      'label': 'EEP A5-10-12 – Room operating panel – temperature and humidity sensor and set point',
       'value': 'EEP/A5-10-12',
     }),
     dict({
-      'label': 'A5-10-13 Room operating panel – temperature and humidity sensor, occupancy control',
+      'label': 'EEP A5-10-13 – Room operating panel – temperature and humidity sensor, occupancy control',
       'value': 'EEP/A5-10-13',
     }),
     dict({
-      'label': 'A5-10-14 Room operating panel – temperature and humidity sensor, day/night control',
+      'label': 'EEP A5-10-14 – Room operating panel – temperature and humidity sensor, day/night control',
       'value': 'EEP/A5-10-14',
+    }),
+    dict({
+      'label': 'EEP A5-12-01 – Automated meter reading (AMR), electricity',
+      'value': 'EEP/A5-12-01',
+    }),
+    dict({
+      'label': 'EEP F6-10-00 – Window handle',
+      'value': 'EEP/F6-10-00',
     }),
   ])
 # ---
