@@ -905,6 +905,8 @@ async def test_add_sensor(
         pytest.param(
             "EEP/A5-30-03", id="device_with_inputs_the_library_has_no_entity_for"
         ),
+        # offered through its products FTKE, FFTE and FFG7B in window handle mode
+        pytest.param("ELTAKO/F6-10-00", id="manufacturer_variant_with_products"),
     ],
 )
 @pytest.mark.usefixtures("mock_gateway")
@@ -939,3 +941,11 @@ async def test_sensor_form_device_types(
 
     selector = result["data_schema"].schema[CONF_DEVICE_TYPE_ID]
     assert selector.config["options"] == snapshot
+    # the products come first, then the profiles, each in the order of their labels
+    labels = [option["label"] for option in selector.config["options"]]
+    products = [label for label in labels if not label.startswith("EEP ")]
+    profiles = [label for label in labels if label.startswith("EEP ")]
+    assert labels == products + profiles
+    assert products == sorted(products, key=str.casefold)
+    assert profiles == sorted(profiles, key=str.casefold)
+    assert selector.config["sort"] is False
