@@ -24,6 +24,8 @@ DEVICE_TYPE_ROCKER_SWITCH = "EEP/F6-02-01"
 WATER_SENSOR_DEVICE_TYPES = ["ELTAKO/FWS81", "ELTAKO/FSM60B"]
 
 SIGNAL_DEVICE_ADDED = "enocean.device_added"
+# Formatted with the ID of the device's subentry
+SIGNAL_DEVICE_UPDATED = "enocean.device_updated_{}"
 SIGNAL_OBSERVATION = "enocean.observation"
 SIGNAL_RECEIVE_MESSAGE = "enocean.receive_message"
 SIGNAL_SEND_MESSAGE = "enocean.send_message"
