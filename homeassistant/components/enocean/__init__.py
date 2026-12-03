@@ -21,6 +21,7 @@ from .const import (
     DOMAIN,
     PLATFORMS,
     SIGNAL_DEVICE_ADDED,
+    SIGNAL_DEVICE_UPDATED,
     SIGNAL_OBSERVATION,
     SIGNAL_RECEIVE_MESSAGE,
     SIGNAL_SEND_MESSAGE,
@@ -130,6 +131,9 @@ async def _async_update_listener(
     _async_rename_devices(hass, config_entry)
     for subentry in config_entry.get_subentries_of_type(SUBENTRY_TYPE_DEVICE):
         async_dispatcher_send(hass, SIGNAL_DEVICE_ADDED, subentry)
+        async_dispatcher_send(
+            hass, SIGNAL_DEVICE_UPDATED.format(subentry.subentry_id), subentry
+        )
 
 
 @callback
