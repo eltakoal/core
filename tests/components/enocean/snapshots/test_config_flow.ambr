@@ -222,6 +222,10 @@
       'value': 'ELTAKO/FBHT55ESB/A5-07-01',
     }),
     dict({
+      'label': 'Eltako FCO2TS – Wireless CO2 table sensor with temperature and humidity',
+      'value': 'ELTAKO/FCO2TS',
+    }),
+    dict({
       'label': 'Eltako FFG7B – Wireless window handle sensor (factory setting)',
       'value': 'ELTAKO/FFG7B',
     }),
@@ -456,6 +460,10 @@
     dict({
       'label': 'EEP A5-07-03 – Occupancy with supply voltage monitor and 10-bit illumination measurement',
       'value': 'EEP/A5-07-03',
+    }),
+    dict({
+      'label': 'EEP A5-09-04 – CO2 sensor with humidity and temperature',
+      'value': 'EEP/A5-09-04',
     }),
     dict({
       'label': 'EEP A5-09-05 – VOC sensor',
