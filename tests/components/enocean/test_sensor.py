@@ -27,6 +27,7 @@ from homeassistant.const import (
     CONF_DEVICE,
     CONF_ID,
     STATE_UNKNOWN,
+    EntityCategory,
 )
 from homeassistant.core import HomeAssistant, State
 from homeassistant.helpers import (
@@ -686,6 +687,190 @@ async def test_sensor_reports_value(
     sensor = hass.states.get(entity_id)
     assert sensor.state == state
     assert attributes.items() <= sensor.attributes.items()
+
+
+@pytest.mark.parametrize(
+    (
+        "device_type_id",
+        "entity",
+        "observable",
+        "value",
+        "entity_id",
+        "state",
+        "attributes",
+    ),
+    [
+        pytest.param(
+            "EEP/A5-06-01",
+            "illumination",
+            Observable.ILLUMINATION,
+            250.0,
+            "sensor.living_room_illuminance",
+            "250.0",
+            {ATTR_DEVICE_CLASS: "illuminance", ATTR_UNIT_OF_MEASUREMENT: "lx"},
+            id="illumination",
+        ),
+        pytest.param(
+            "EEP/A5-07-01",
+            "supply_voltage",
+            Observable.VOLTAGE,
+            3.2,
+            "sensor.living_room_supply_voltage",
+            "3.2",
+            {ATTR_DEVICE_CLASS: "voltage", ATTR_UNIT_OF_MEASUREMENT: "V"},
+            id="voltage",
+        ),
+        pytest.param(
+            "EEP/A5-09-05",
+            "tvoc",
+            Observable.TVOC,
+            120.0,
+            "sensor.living_room_volatile_organic_compounds_parts",
+            "120.0",
+            {
+                ATTR_DEVICE_CLASS: "volatile_organic_compounds_parts",
+                ATTR_UNIT_OF_MEASUREMENT: "ppb",
+            },
+            id="tvoc",
+        ),
+        pytest.param(
+            "EEP/A5-09-0C",
+            "tvoc_mass",
+            Observable.TVOC_MASS,
+            300.0,
+            "sensor.living_room_volatile_organic_compounds",
+            "300.0",
+            {
+                ATTR_DEVICE_CLASS: "volatile_organic_compounds",
+                ATTR_UNIT_OF_MEASUREMENT: "μg/m³",
+            },
+            id="tvoc_mass",
+        ),
+        pytest.param(
+            "EEP/A5-09-05",
+            "voc_index",
+            Observable.VOC_INDEX,
+            97,
+            "sensor.living_room_voc_index",
+            "97",
+            {"state_class": "measurement"},
+            id="voc_index",
+        ),
+        pytest.param(
+            "ELTAKO/FWS61",
+            "wind_speed",
+            Observable.WIND_SPEED,
+            4.5,
+            "sensor.living_room_wind_speed",
+            "16.2",  # shown in km/h in a metric system
+            {ATTR_DEVICE_CLASS: "wind_speed", ATTR_UNIT_OF_MEASUREMENT: "km/h"},
+            id="wind_speed",
+        ),
+    ],
+)
+async def test_sensor_reports_more_values(
+    hass: HomeAssistant,
+    entity_registry: er.EntityRegistry,
+    mock_gateway: Mock,
+    device_type_id: str,
+    entity: str,
+    observable: Observable,
+    value: float,
+    entity_id: str,
+    state: str,
+    attributes: dict[str, Any],
+) -> None:
+    """Test the sensors of the values beyond those the YAML sensors had."""
+    await _setup_device(hass, device_type_id)
+
+    assert hass.states.get(entity_id).state == STATE_UNKNOWN
+    assert entity_registry.async_get(entity_id).unique_id == (
+        f"{DEVICE_ADDRESS}.{entity}"
+    )
+
+    await _observe(hass, mock_gateway, entity, {observable: value})
+
+    sensor = hass.states.get(entity_id)
+    assert sensor.state == state
+    assert attributes.items() <= sensor.attributes.items()
+
+
+@pytest.mark.parametrize(
+    ("device_type_id", "entity_ids"),
+    [
+        pytest.param(
+            "ELTAKO/FFKB",
+            [
+                "sensor.living_room_battery_voltage",
+                "sensor.living_room_energy_storage_voltage",
+            ],
+            id="two_voltages",
+        ),
+        pytest.param(
+            "ELTAKO/FWS61",
+            [
+                "sensor.living_room_sun_east_illuminance",
+                "sensor.living_room_sun_south_illuminance",
+                "sensor.living_room_sun_west_illuminance",
+                "sensor.living_room_temperature",
+                "sensor.living_room_twilight_illuminance",
+                "sensor.living_room_wind_speed",
+            ],
+            id="four_illuminances",
+        ),
+    ],
+)
+@pytest.mark.usefixtures("mock_gateway")
+async def test_sensors_of_the_same_kind_have_their_own_names(
+    hass: HomeAssistant, device_type_id: str, entity_ids: list[str]
+) -> None:
+    """Test that values of the same kind on one device are told apart by name."""
+    await _setup_device(hass, device_type_id)
+
+    assert sorted(hass.states.async_entity_ids(SENSOR_DOMAIN)) == entity_ids
+
+
+async def test_sensors_of_the_same_kind_report_their_own_value(
+    hass: HomeAssistant, mock_gateway: Mock
+) -> None:
+    """Test that each of two voltages of a device follows its own entity."""
+    await _setup_device(hass, "ELTAKO/FFKB")
+
+    await _observe(hass, mock_gateway, "battery_voltage", {Observable.VOLTAGE: 3.1})
+
+    assert hass.states.get("sensor.living_room_battery_voltage").state == "3.1"
+    assert (
+        hass.states.get("sensor.living_room_energy_storage_voltage").state
+        == STATE_UNKNOWN
+    )
+
+
+@pytest.mark.parametrize(
+    ("device_type_id", "entity_id", "entity_category"),
+    [
+        pytest.param(
+            "EEP/A5-07-01",
+            "sensor.living_room_supply_voltage",
+            EntityCategory.DIAGNOSTIC,
+            id="voltage",
+        ),
+        pytest.param(
+            "EEP/A5-06-01", "sensor.living_room_illuminance", None, id="illumination"
+        ),
+    ],
+)
+@pytest.mark.usefixtures("mock_gateway")
+async def test_sensor_entity_category(
+    hass: HomeAssistant,
+    entity_registry: er.EntityRegistry,
+    device_type_id: str,
+    entity_id: str,
+    entity_category: EntityCategory | None,
+) -> None:
+    """Test that a voltage is a diagnostic value, and a measured value is not."""
+    await _setup_device(hass, device_type_id)
+
+    assert entity_registry.async_get(entity_id).entity_category == entity_category
 
 
 async def test_room_panel_has_no_sensor_for_its_other_values(
