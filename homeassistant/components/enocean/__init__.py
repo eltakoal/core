@@ -17,7 +17,6 @@ from homeassistant.helpers.typing import ConfigType
 from .const import (
     CONF_DEVICE_TYPE_ID,
     CONF_PROTOCOL,
-    DEVICE_TYPE_ROCKER_SWITCH,
     DOMAIN,
     PLATFORMS,
     SIGNAL_DEVICE_ADDED,
@@ -109,8 +108,7 @@ def _async_register_devices(config_entry: EnOceanConfigEntry) -> None:
             subentry.data[CONF_DEVICE_TYPE_ID]
         ]
         for subentry in config_entry.get_subentries_of_type(SUBENTRY_TYPE_DEVICE)
-        if subentry.data.get(CONF_DEVICE_TYPE_ID)
-        not in (None, DEVICE_TYPE_ROCKER_SWITCH)
+        if subentry.data.get(CONF_DEVICE_TYPE_ID) is not None
     }
     for address in set(gateway.device_specs) - set(devices):
         gateway.remove_device(address)

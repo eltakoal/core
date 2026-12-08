@@ -191,7 +191,14 @@ async def test_yaml_import_keeps_the_existing_entity(
     entities = er.async_entries_for_config_entry(
         entity_registry, mock_config_entry.entry_id
     )
-    assert [entity.entity_id for entity in entities] == ["binary_sensor.hallway_switch"]
+    # besides its binary sensor, the rocker switch has the event entities of its buttons
+    assert sorted(entity.entity_id for entity in entities) == [
+        "binary_sensor.hallway_switch",
+        "event.button_button_a0",
+        "event.button_button_a1",
+        "event.button_button_b0",
+        "event.button_button_b1",
+    ]
     assert hass.states.get("binary_sensor.hallway_switch") is not None
     assert len(hass.states.async_entity_ids(BINARY_SENSOR_DOMAIN)) == 1
 

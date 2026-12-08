@@ -45,14 +45,16 @@
         "rocker_switch": {
           "data": {
             "device_class": "Device class",
+            "device_type_id": "[%key:component::enocean::config_subentries::device::step::sensor::data::device_type_id%]",
             "id": "Device ID"
           },
           "data_description": {
             "device_class": "Optional device class of the binary sensor. The binary sensor has no on/off state: what the switch does is reported by the `button_pressed` event.",
+            "device_type_id": "The model of the device, or its EnOcean Equipment Profile (EEP), which its manual gives.",
             "id": "The EnOcean ID of the device, as printed on it, for example FE:DC:BA:98."
           },
-          "description": "Add a rocker switch, such as a wall switch. It gets a binary sensor, which you can rename afterwards, and fires the `button_pressed` event.",
-          "title": "Add a rocker switch"
+          "description": "Add a pushbutton or a rocker switch, such as a wall switch or a hand-held transmitter. It gets an event entity for each button, which reports when the button is pressed, clicked, held and released. The device type **EEP F6-02-01** also gets a binary sensor, which you can rename afterwards, and fires the `button_pressed` event, as the rocker switches configured in YAML do.",
+          "title": "Add a pushbutton or rocker switch"
         },
         "sensor": {
           "data": {
@@ -68,7 +70,7 @@
         },
         "user": {
           "menu_options": {
-            "rocker_switch": "Rocker switch",
+            "rocker_switch": "Pushbutton or rocker switch",
             "sensor": "Sensor",
             "water_sensor": "Water sensor"
           },
@@ -90,6 +92,21 @@
     }
   },
   "entity": {
+    "event": {
+      "button": {
+        "name": "Button {button}",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "clicked": "Clicked",
+              "held": "Held",
+              "pressed": "Pressed",
+              "released": "Released"
+            }
+          }
+        }
+      }
+    },
     "sensor": {
       "window_state": {
         "name": "Window state",
