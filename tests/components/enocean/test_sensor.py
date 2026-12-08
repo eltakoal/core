@@ -721,6 +721,16 @@ async def test_sensor_reports_value(
             id="voltage",
         ),
         pytest.param(
+            "EEP/A5-09-04",
+            "co2",
+            Observable.CO2,
+            900.0,
+            "sensor.living_room_carbon_dioxide",
+            "900.0",
+            {ATTR_DEVICE_CLASS: "carbon_dioxide", ATTR_UNIT_OF_MEASUREMENT: "ppm"},
+            id="co2",
+        ),
+        pytest.param(
             "EEP/A5-09-05",
             "tvoc",
             Observable.TVOC,

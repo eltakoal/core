@@ -95,6 +95,12 @@ OBSERVED_SENSORS = {
         entity_category=EntityCategory.DIAGNOSTIC,
         suggested_display_precision=2,
     ),
+    Observable.CO2: SensorEntityDescription(
+        key=Observable.CO2.value,
+        native_unit_of_measurement=UnitOfRatio.PARTS_PER_MILLION,
+        device_class=SensorDeviceClass.CO2,
+        state_class=SensorStateClass.MEASUREMENT,
+    ),
     Observable.TVOC: SensorEntityDescription(
         key=Observable.TVOC.value,
         native_unit_of_measurement=UnitOfRatio.PARTS_PER_BILLION,
