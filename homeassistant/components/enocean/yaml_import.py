@@ -8,11 +8,12 @@ from collections.abc import Mapping
 from types import MappingProxyType
 from typing import Any
 
-from homeassistant.config_entries import ConfigEntry, ConfigSubentry
+from homeassistant.config_entries import ConfigSubentry
 from homeassistant.const import CONF_ID, CONF_NAME, Platform
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import issue_registry as ir
 
+from . import EnOceanConfigEntry
 from .const import CONF_DEVICE_TYPE_ID, DOMAIN, SUBENTRY_TYPE_DEVICE
 from .entity import device_address
 
@@ -45,7 +46,7 @@ def _async_create_issue(
 @callback
 def _async_get_stored_device(
     hass: HomeAssistant, platform: Platform, dev_id: list[int], name: str
-) -> tuple[ConfigEntry, str, ConfigSubentry | None] | None:
+) -> tuple[EnOceanConfigEntry, str, ConfigSubentry | None] | None:
     """Return the entry to import into, the device's address and its stored device.
 
     Return None, after creating a repair issue, if nothing can be imported.
