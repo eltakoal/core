@@ -49,6 +49,18 @@
         "user": "Add device"
       },
       "step": {
+        "light": {
+          "data": {
+            "device_type_id": "[%key:component::enocean::config_subentries::device::step::sensor::data::device_type_id%]",
+            "id": "[%key:component::enocean::config_subentries::device::step::rocker_switch::data::id%]"
+          },
+          "data_description": {
+            "device_type_id": "The model of the dimmer.",
+            "id": "The EnOcean ID of the dimmer, for example FE:DC:BA:98. The dimmer reports its state from this ID."
+          },
+          "description": "Add a dimmer. It gets a light whose brightness can be set.",
+          "title": "Add a light"
+        },
         "rocker_switch": {
           "data": {
             "device_class": "Device class",
@@ -91,6 +103,7 @@
         },
         "user": {
           "menu_options": {
+            "light": "Light",
             "rocker_switch": "Rocker switch",
             "sensor": "Sensor",
             "switch": "Switch",
@@ -137,7 +150,7 @@
   },
   "issues": {
     "deprecated_yaml": {
-      "description": "Configuring EnOcean devices under `{platform}` in YAML is being removed.\n\nSuccessfully imported devices are now stored in the EnOcean integration. If a separate repair issue reports that a device could not be imported, review that issue before removing the affected YAML entry.\n\nRemove the successfully imported entries with `platform: enocean` under `{platform}` from your `configuration.yaml` file and restart Home Assistant to fix this issue. Keep the EnOcean entries under other platforms; they are not imported yet.",
+      "description": "Configuring EnOcean devices under `{platform}` in YAML is being removed.\n\nSuccessfully imported devices are now stored in the EnOcean integration. If a separate repair issue reports that a device could not be imported, review that issue before removing the affected YAML entry.\n\nRemove the successfully imported entries with `platform: enocean` under `{platform}` from your `configuration.yaml` file and restart Home Assistant to fix this issue.",
       "title": "The EnOcean {platform} YAML configuration is being removed"
     },
     "deprecated_yaml_import_issue_already_configured": {
@@ -158,6 +171,10 @@
     },
     "deprecated_yaml_import_issue_unusable": {
       "description": "The entity {name} configured under `{platform}` in your `configuration.yaml` file has settings with which it could never have a value, so it was not imported into the EnOcean integration.\n\nRemove the entry from your `configuration.yaml` file and restart Home Assistant to fix this issue.",
+      "title": "[%key:component::enocean::issues::deprecated_yaml_import_issue_invalid_id::title%]"
+    },
+    "deprecated_yaml_light_without_id": {
+      "description": "The light {name} configured under `light` in your `configuration.yaml` file has no `id`, or one that is not an EnOcean device ID. The EnOcean integration stores a light with the ID of its dimmer, so this entry could not be imported. The light keeps working until Home Assistant no longer supports the YAML configuration.\n\nAdd the ID of the dimmer to the entry, for example `id: [0xFE, 0xDC, 0xBA, 0x98]`, leave its `name` as it is, and restart Home Assistant to fix this issue; the light then keeps its entity. As an alternative, remove the entry and add the dimmer to the EnOcean integration as a new device; it then has to be taught in again.",
       "title": "[%key:component::enocean::issues::deprecated_yaml_import_issue_invalid_id::title%]"
     }
   },

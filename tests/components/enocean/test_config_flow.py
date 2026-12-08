@@ -479,6 +479,7 @@ async def _open_add_device_form(
     assert result["type"] is FlowResultType.MENU
     assert result["step_id"] == "user"
     assert result["menu_options"] == [
+        "light",
         "rocker_switch",
         "sensor",
         "switch",
@@ -1295,8 +1296,15 @@ async def test_add_relay_when_the_learn_telegram_is_not_sent(
 
 
 @pytest.mark.usefixtures("mock_gateway")
+@pytest.mark.parametrize(
+    "light_id",
+    [
+        pytest.param({"id": [0xFF, 0xAA, 0x00, 0x01]}, id="imported_light"),
+        pytest.param({}, id="light_without_id_that_stays_in_yaml"),
+    ],
+)
 async def test_sender_of_a_yaml_light_is_not_given_to_a_relay(
-    hass: HomeAssistant, mock_config_entry: MockConfigEntry
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry, light_id: dict[str, Any]
 ) -> None:
     """Test that a relay does not learn the sender a dimmer has learned.
 
@@ -1310,9 +1318,9 @@ async def test_sender_of_a_yaml_light_is_not_given_to_a_relay(
             LIGHT_DOMAIN: [
                 {
                     "platform": DOMAIN,
-                    "id": [0xFF, 0xAA, 0x00, 0x01],
                     "sender_id": [0xFF, 0x80, 0x00, 0x7E],
                     "name": "Dimmer",
+                    **light_id,
                 }
             ]
         },
@@ -1324,6 +1332,41 @@ async def test_sender_of_a_yaml_light_is_not_given_to_a_relay(
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["unique_id"] == "DE:AD:BE:EF"
     assert _sender_slot(mock_config_entry, "DE:AD:BE:EF") == "125"
+
+
+@pytest.mark.usefixtures("mock_gateway")
+async def test_sender_of_a_stored_yaml_light_is_not_given_to_a_relay(
+    hass: HomeAssistant,
+) -> None:
+    """Test that the sender of a light imported earlier stays with its dimmer."""
+    config_entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={CONF_DEVICE: "/dev/ttyUSB0"},
+        subentries_data=[
+            ConfigSubentryData(
+                data={
+                    CONF_ID: "FF:AA:00:01",
+                    LIGHT_DOMAIN: {
+                        "light": {
+                            "name": "Dimmer",
+                            "sender_id": [0xFF, 0x80, 0x00, 0x7E],
+                        }
+                    },
+                },
+                subentry_type=SUBENTRY_TYPE_DEVICE,
+                title="Dimmer",
+                unique_id="FF:AA:00:01",
+            )
+        ],
+    )
+    result = await _start_add_device_flow(hass, config_entry, "switch")
+    result = await _choose_switch(hass, result["flow_id"])
+
+    result = await _teach_in(hass, result["flow_id"])
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["unique_id"] == "DE:AD:BE:EF"
+    assert _sender_slot(config_entry, "DE:AD:BE:EF") == "125"
 
 
 async def test_last_sender_of_the_dongle_is_not_given_out(
@@ -1585,4 +1628,179 @@ async def test_switch_form_device_types(
     assert labels == products + profiles
     assert products == sorted(products, key=str.casefold)
     assert profiles == sorted(profiles, key=str.casefold)
+    assert selector.config["sort"] is False
+
+
+DIMMER = "ELTAKO/FUD61NPN"
+
+
+async def _choose_light(
+    hass: HomeAssistant,
+    flow_id: str,
+    device_type_id: str = DIMMER,
+    device_id: str = "de:ad:be:ef",
+) -> SubentryFlowResult:
+    """Fill in the form that asks for the type and the ID of a light."""
+    return await hass.config_entries.subentries.async_configure(
+        flow_id, user_input={CONF_DEVICE_TYPE_ID: device_type_id, CONF_ID: device_id}
+    )
+
+
+async def test_add_dimmer(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry, mock_gateway: Mock
+) -> None:
+    """Test that a dimmer is taught a sender of its own before it is stored."""
+    result = await _start_add_device_flow(hass, mock_config_entry, "light")
+
+    result = await _choose_light(hass, result["flow_id"])
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "teach_in"
+    assert not result["errors"]
+    assert not mock_config_entry.subentries
+    mock_gateway.add_device.assert_not_called()
+    mock_gateway.send_command.assert_not_called()
+
+    result = await _teach_in(hass, result["flow_id"])
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    (subentry,) = mock_config_entry.subentries.values()
+    assert subentry.subentry_type == SUBENTRY_TYPE_DEVICE
+    assert subentry.title == "Eltako FUD61NPN DE:AD:BE:EF"
+    assert subentry.unique_id == "DE:AD:BE:EF"
+    assert subentry.data == {
+        CONF_ID: "DE:AD:BE:EF",
+        CONF_DEVICE_TYPE_ID: DIMMER,
+        CONF_SENDER_SLOT: "126",
+    }
+    mock_gateway.add_device.assert_called_once_with(
+        EURID("DE:AD:BE:EF"), DEVICE_TYPES[DIMMER], sender=BaseAddress("FF:80:00:7E")
+    )
+    mock_gateway.send_command.assert_awaited_once_with(
+        EURID("DE:AD:BE:EF"), LearnTelegram()
+    )
+
+    state = hass.states.get("light.eltako_fud61npn_de_ad_be_ef")
+    assert state is not None
+    assert state.state == STATE_UNKNOWN
+    assert hass.states.async_entity_ids() == ["light.eltako_fud61npn_de_ad_be_ef"]
+    assert mock_gateway.start.call_count == 1
+    mock_gateway.stop.assert_not_called()
+
+
+async def test_add_dimmer_with_an_esp2_dongle(
+    hass: HomeAssistant, mock_gateway: Mock
+) -> None:
+    """Test that an ESP2 dongle offers the dimmers: they need no addressed telegram."""
+    config_entry = MockConfigEntry(
+        domain=DOMAIN, data={CONF_DEVICE: "/dev/ttyUSB0", CONF_PROTOCOL: "esp2"}
+    )
+    result = await _start_add_device_flow(hass, config_entry, "light")
+
+    result = await _choose_light(hass, result["flow_id"])
+    result = await _teach_in(hass, result["flow_id"])
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["unique_id"] == "DE:AD:BE:EF"
+    mock_gateway.send_command.assert_awaited_once_with(
+        EURID("DE:AD:BE:EF"), LearnTelegram()
+    )
+
+
+@pytest.mark.usefixtures("mock_gateway")
+async def test_dimmer_and_relay_get_a_sender_each(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry
+) -> None:
+    """Test that a dimmer does not learn the sender a relay has learned."""
+    mock_config_entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(mock_config_entry.entry_id)
+    await _add_relay(hass, mock_config_entry, "DE:AD:BE:01")
+
+    result = await _open_add_device_form(hass, mock_config_entry, "light")
+    result = await _choose_light(hass, result["flow_id"], device_id="DE:AD:BE:02")
+    result = await _teach_in(hass, result["flow_id"])
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["unique_id"] == "DE:AD:BE:02"
+    assert _sender_slot(mock_config_entry, "DE:AD:BE:01") == "126"
+    assert _sender_slot(mock_config_entry, "DE:AD:BE:02") == "125"
+
+
+@pytest.mark.parametrize(
+    ("device_id", "error"),
+    [
+        pytest.param("nonsense", "invalid_device_id", id="no_address"),
+        pytest.param("FF:FF:FF:FF", "invalid_device_id", id="broadcast_address"),
+        pytest.param("DE:AD:BE:01", "already_configured_device", id="id_in_use"),
+    ],
+)
+@pytest.mark.usefixtures("mock_gateway")
+async def test_add_light_with_an_id_that_cannot_be_used(
+    hass: HomeAssistant, device_id: str, error: str
+) -> None:
+    """Test that an ID a light cannot have is refused and can be corrected."""
+    config_entry = _entry_with_relay("1")
+    result = await _start_add_device_flow(hass, config_entry, "light")
+
+    result = await _choose_light(hass, result["flow_id"], device_id=device_id)
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "light"
+    assert result["errors"] == {CONF_ID: error}
+    assert len(config_entry.subentries) == 1
+
+    result = await _choose_light(hass, result["flow_id"], device_id="DE:AD:BE:02")
+    assert result["step_id"] == "teach_in"
+    result = await _teach_in(hass, result["flow_id"])
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert len(config_entry.subentries) == 2
+
+
+@pytest.mark.parametrize(
+    "device_type_id",
+    [
+        pytest.param("EEP/A5-38-08", id="light_and_cover_in_one_profile"),
+        pytest.param(RELAY, id="relay"),
+        pytest.param("NODON/SIN-2-1-01", id="addressed_switch"),
+        pytest.param("EEP/D2-01-02", id="addressed_output_that_can_dim"),
+        pytest.param("ELTAKO/FSB61NP", id="cover"),
+        pytest.param("ELTAKO/FWS81", id="water_sensor"),
+        pytest.param("EEP/A5-02-05", id="sensor"),
+        pytest.param(DEVICE_TYPE_ROCKER_SWITCH, id="rocker_switch"),
+        # offered through its products, such as the FUD61NPN
+        pytest.param("ELTAKO/A5-38-08", id="manufacturer_variant_with_products"),
+    ],
+)
+@pytest.mark.usefixtures("mock_gateway")
+async def test_light_form_offers_dimmers_only(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry, device_type_id: str
+) -> None:
+    """Test that a device which is no dimmer cannot be chosen."""
+    assert device_type_id in DEVICE_TYPES
+    result = await _start_add_device_flow(hass, mock_config_entry, "light")
+
+    with pytest.raises(InvalidData):
+        await _choose_light(hass, result["flow_id"], device_type_id)
+
+    assert not mock_config_entry.subentries
+
+
+@pytest.mark.usefixtures("mock_gateway")
+async def test_light_form_device_types(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    snapshot: SnapshotAssertion,
+) -> None:
+    """Test which device types of the library's catalog can be added as a light.
+
+    The list is calculated from the catalog, so a new version of the library can
+    change it.
+    """
+    result = await _start_add_device_flow(hass, mock_config_entry, "light")
+
+    selector = result["data_schema"].schema[CONF_DEVICE_TYPE_ID]
+    assert selector.config["options"] == snapshot
+    labels = [option["label"] for option in selector.config["options"]]
+    assert labels == sorted(labels, key=str.casefold)
     assert selector.config["sort"] is False

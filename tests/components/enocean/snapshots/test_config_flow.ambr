@@ -1,4 +1,44 @@
 # serializer version: 1
+# name: test_light_form_device_types
+  list([
+    dict({
+      'label': 'Eltako FD62NP – Wireless universal dimming actuator without N terminal',
+      'value': 'ELTAKO/FD62NP',
+    }),
+    dict({
+      'label': 'Eltako FD62NPN – Wireless universal dimming actuator',
+      'value': 'ELTAKO/FD62NPN',
+    }),
+    dict({
+      'label': 'Eltako FLD61 – Wireless actuator PWM LED dimmer switch, 12-36V DC up to 4A',
+      'value': 'ELTAKO/FLD61',
+    }),
+    dict({
+      'label': 'Eltako FSG71 – Wireless actuator dimmer switch controller; 1-10V',
+      'value': 'ELTAKO/FSG71',
+    }),
+    dict({
+      'label': 'Eltako FSUD – Wireless actuator socket universal dimmer switch',
+      'value': 'ELTAKO/FSUD',
+    }),
+    dict({
+      'label': 'Eltako FUD61NP – Wireless actuator universal dimmer switch without N',
+      'value': 'ELTAKO/FUD61NP',
+    }),
+    dict({
+      'label': 'Eltako FUD61NPN – Wireless actuator universal dimmer switch',
+      'value': 'ELTAKO/FUD61NPN',
+    }),
+    dict({
+      'label': 'Eltako FUD71 – Wireless actuator universal dimmer switch',
+      'value': 'ELTAKO/FUD71',
+    }),
+    dict({
+      'label': 'Eltako FUD71L/1200W – Wireless actuator universal dimmer switch',
+      'value': 'ELTAKO/FUD71L-1200W',
+    }),
+  ])
+# ---
 # name: test_sensor_form_device_types
   list([
     dict({

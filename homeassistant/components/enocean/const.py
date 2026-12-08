@@ -42,8 +42,8 @@ SENDER_SLOT_EURID = "eurid"
 # a dongle with the highest base ID does not have it.
 TEACH_IN_SENDER_SLOTS = range(1, 127)
 
-# The addresses the lights configured in YAML send from, which their dimmers have
-# learned, until the lights are stored in the config entry
+# The addresses the lights that were configured in YAML send from, which their
+# dimmers have learned
 DATA_YAML_SENDERS: HassKey[set[int]] = HassKey(f"{DOMAIN}_yaml_senders")
 
 SUBENTRY_TYPE_DEVICE = "device"
@@ -94,6 +94,8 @@ OBSERVED_SENSORS = {
 SWITCH_ACTIONS = frozenset(
     {Instructable.CENTRAL_SWITCH, Instructable.SET_SWITCH_OUTPUT}
 )
+# The commands of the library that dim an entity of a device
+LIGHT_ACTIONS = frozenset({Instructable.CENTRAL_DIM, Instructable.CENTRAL_DIM_OFF})
 # The commands of a device that have no entity: the queries of its state, and the
 # learn telegram, which is sent when the device is added
 ACTIONS_WITHOUT_ENTITY = frozenset(
@@ -113,5 +115,9 @@ SIGNAL_SEND_MESSAGE = "enocean.send_message"
 
 LOGGER = logging.getLogger(__package__)
 
-# Platforms set up from the config entry. The other platforms still read YAML.
-PLATFORMS = [Platform.BINARY_SENSOR, Platform.SENSOR, Platform.SWITCH]
+PLATFORMS = [
+    Platform.BINARY_SENSOR,
+    Platform.LIGHT,
+    Platform.SENSOR,
+    Platform.SWITCH,
+]

@@ -10,6 +10,7 @@ from enocean_async import (
     DeviceAddress,
     DeviceType,
     Gateway,
+    Instructable,
     LearnTelegram,
     SerialProtocol,
     detect_serial_protocol,
@@ -52,6 +53,7 @@ from .const import (
     DOMAIN,
     ERROR_INVALID_DEVICE_ID,
     ERROR_INVALID_DONGLE_PATH,
+    LIGHT_ACTIONS,
     LOGGER,
     MANUFACTURER,
     OBSERVED_SENSORS,
@@ -159,22 +161,35 @@ def _is_sensor(device_type: DeviceType) -> bool:
     )
 
 
-def _is_switch(device_type: DeviceType) -> bool:
-    """Return whether a device is an actuator whose outputs are switched on and off.
+def _is_actuator(device_type: DeviceType, actions: frozenset[Instructable]) -> bool:
+    """Return whether a device has entities for these commands, and for no others.
 
-    An output that can also be dimmed is switched fully on or off, as the YAML
-    switches do. A device with other commands, such as those of a light or a
-    cover, has no entities for them.
+    A device with further commands, such as those of a cover, has no entities
+    for them.
     """
     commands = [
         entity.actions
         for entity in EEP_SPECIFICATIONS[device_type.eep].entities
         if entity.actions
     ]
-    return any(actions <= SWITCH_ACTIONS for actions in commands) and all(
-        actions <= SWITCH_ACTIONS or actions <= ACTIONS_WITHOUT_ENTITY
-        for actions in commands
+    return any(entity_actions <= actions for entity_actions in commands) and all(
+        entity_actions <= actions or entity_actions <= ACTIONS_WITHOUT_ENTITY
+        for entity_actions in commands
     )
+
+
+def _is_switch(device_type: DeviceType) -> bool:
+    """Return whether a device is an actuator whose outputs are switched on and off.
+
+    An output that can also be dimmed is switched fully on or off, as the YAML
+    switches do.
+    """
+    return _is_actuator(device_type, SWITCH_ACTIONS)
+
+
+def _is_light(device_type: DeviceType) -> bool:
+    """Return whether a device is a dimmer."""
+    return _is_actuator(device_type, LIGHT_ACTIONS)
 
 
 def _is_addressed(device_type: DeviceType) -> bool:
@@ -260,6 +275,17 @@ SENSOR_SCHEMA = _device_schema(
                 ]
             )
         )
+    ),
+    SelectSelectorMode.DROPDOWN,
+    sort=False,
+)
+LIGHT_SCHEMA = _device_schema(
+    _products_first(
+        [
+            device_type_id
+            for device_type_id, device_type in DEVICE_TYPES.items()
+            if _is_light(device_type) and _is_offered(device_type)
+        ]
     ),
     SelectSelectorMode.DROPDOWN,
     sort=False,
@@ -477,7 +503,13 @@ class EnOceanDeviceSubentryFlowHandler(ConfigSubentryFlow):
         """Let the user choose the kind of device to add."""
         return self.async_show_menu(
             step_id="user",
-            menu_options=["rocker_switch", "sensor", "switch", "water_sensor"],
+            menu_options=[
+                "light",
+                "rocker_switch",
+                "sensor",
+                "switch",
+                "water_sensor",
+            ],
         )
 
     def _is_configured(self, address: str) -> bool:
@@ -535,10 +567,34 @@ class EnOceanDeviceSubentryFlowHandler(ConfigSubentryFlow):
             "water_sensor", WATER_SENSOR_SCHEMA, user_input
         )
 
+    async def async_step_light(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        """Add a dimmer."""
+        return await self._async_step_actuator("light", LIGHT_SCHEMA, user_input)
+
     async def async_step_switch(
         self, user_input: dict[str, Any] | None = None
     ) -> SubentryFlowResult:
         """Add an actuator that switches, such as a relay."""
+        protocol = self._get_entry().data.get(CONF_PROTOCOL, SerialProtocol.ESP3)
+        return await self._async_step_actuator(
+            "switch",
+            ESP2_SWITCH_SCHEMA if protocol == SerialProtocol.ESP2 else SWITCH_SCHEMA,
+            user_input,
+        )
+
+    async def _async_step_actuator(
+        self,
+        step_id: str,
+        schema: probatio.Schema,
+        user_input: dict[str, Any] | None,
+    ) -> SubentryFlowResult:
+        """Add a device that Home Assistant sends commands to.
+
+        A device that is addressed by its ID is stored at once. Any other one
+        first has to learn a sender.
+        """
         errors: dict[str, str] = {}
         if user_input is not None:
             try:
@@ -558,15 +614,9 @@ class EnOceanDeviceSubentryFlowHandler(ConfigSubentryFlow):
                         return self._async_create_device(SENDER_SLOT_EURID)
                     return await self.async_step_teach_in()
 
-        protocol = self._get_entry().data.get(CONF_PROTOCOL, SerialProtocol.ESP3)
         return self.async_show_form(
-            step_id="switch",
-            data_schema=self.add_suggested_values_to_schema(
-                ESP2_SWITCH_SCHEMA
-                if protocol == SerialProtocol.ESP2
-                else SWITCH_SCHEMA,
-                user_input,
-            ),
+            step_id=step_id,
+            data_schema=self.add_suggested_values_to_schema(schema, user_input),
             errors=errors,
         )
 

@@ -165,6 +165,8 @@ class EnOceanObservedEntity(Entity):
         self._gateway = gateway
         self._address = address
         self._entity_key = entity_key
+        # The entities of the device in the library that this entity follows
+        self._observed_keys = {entity_key}
         self._attr_unique_id = f"{address}.{entity_key}"
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, str(address))},
@@ -197,7 +199,7 @@ class EnOceanObservedEntity(Entity):
             )
         elif (
             observation.device == self._address
-            and observation.entity == self._entity_key
+            and observation.entity in self._observed_keys
         ):
             self._update_from_observation(observation)
         else:

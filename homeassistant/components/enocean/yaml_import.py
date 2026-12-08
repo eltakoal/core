@@ -21,7 +21,7 @@ BREAKS_IN_HA_VERSION = "2027.6.0"
 
 # Platforms whose entities are stored with their device one by one, under the
 # name of the platform
-ENTITY_PLATFORMS = [Platform.SENSOR, Platform.SWITCH]
+ENTITY_PLATFORMS = [Platform.LIGHT, Platform.SENSOR, Platform.SWITCH]
 
 
 @callback
@@ -94,7 +94,13 @@ def _settings_id(settings: Mapping[str, Any]) -> str:
 
     It gives each YAML entry which was not imported its own issue.
     """
-    return "_".join(str(settings[key]) for key in sorted(settings)) or "none"
+    return (
+        "_".join(
+            _yaml_id(value) if isinstance(value, list) else str(value)
+            for _, value in sorted(settings.items())
+        )
+        or "none"
+    )
 
 
 @callback
@@ -213,4 +219,21 @@ def async_report_unusable_yaml_entity(
         f"deprecated_yaml_import_issue_unusable_{platform}_{_yaml_id(dev_id)}",
         "deprecated_yaml_import_issue_unusable",
         {"platform": platform, "name": name},
+    )
+
+
+@callback
+def async_report_yaml_light_without_id(
+    hass: HomeAssistant, sender_id: list[int], name: str
+) -> None:
+    """Tell the user about a YAML light that lacks the ID of its dimmer.
+
+    A stored device needs that ID, so such a light is not imported; it stays a
+    YAML light, and the repair issue asks the user to add the ID.
+    """
+    _async_create_issue(
+        hass,
+        f"deprecated_yaml_light_without_id_{_yaml_id(sender_id)}",
+        "deprecated_yaml_light_without_id",
+        {"name": name},
     )

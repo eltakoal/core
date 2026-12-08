@@ -148,6 +148,7 @@ async def test_devices_decoded_by_the_library_are_given_to_the_gateway(
             "ELTAKO/FSR61NP", "5", BaseAddress("FF:80:00:05"), id="slot_of_the_base_id"
         ),
         pytest.param("NODON/SIN-2-1-01", "eurid", GATEWAY_EURID, id="dongle_address"),
+        pytest.param("ELTAKO/FUD61NPN", "7", BaseAddress("FF:80:00:07"), id="dimmer"),
     ],
 )
 async def test_actuators_are_given_to_the_gateway_with_their_sender(
