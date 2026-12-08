@@ -59,7 +59,8 @@ DATA_YAML_SENDERS: HassKey[set[int]] = HassKey(f"{DOMAIN}_yaml_senders")
 SUBENTRY_TYPE_DEVICE = "device"
 
 # Device types of the enocean-async library
-# The telegrams of a rocker switch are still decoded by this integration
+# The rocker switch as YAML knew it. Besides the event entities of its buttons, it
+# has a binary sensor, which reads the telegrams itself and fires an event.
 DEVICE_TYPE_ROCKER_SWITCH = "EEP/F6-02-01"
 # The telegrams of these devices are decoded by the library
 WATER_SENSOR_DEVICE_TYPES = ["ELTAKO/FWS81", "ELTAKO/FSM60B", "ELTAKO/FSM60B/A5-30-01"]
@@ -205,6 +206,7 @@ LOGGER = logging.getLogger(__package__)
 PLATFORMS = [
     Platform.BINARY_SENSOR,
     Platform.BUTTON,
+    Platform.EVENT,
     Platform.LIGHT,
     Platform.SENSOR,
     Platform.SWITCH,

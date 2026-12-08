@@ -19,7 +19,6 @@ from .const import (
     CONF_LOWEST_SENDER_SLOT,
     CONF_PROTOCOL,
     CONF_SENDER_SLOT,
-    DEVICE_TYPE_ROCKER_SWITCH,
     DOMAIN,
     PLATFORMS,
     SIGNAL_DEVICE_ADDED,
@@ -110,8 +109,7 @@ def _async_register_devices(config_entry: EnOceanConfigEntry) -> None:
     devices = {
         device_address(subentry.data[CONF_ID]): subentry
         for subentry in config_entry.get_subentries_of_type(SUBENTRY_TYPE_DEVICE)
-        if subentry.data.get(CONF_DEVICE_TYPE_ID)
-        not in (None, DEVICE_TYPE_ROCKER_SWITCH)
+        if subentry.data.get(CONF_DEVICE_TYPE_ID) is not None
     }
     for address in set(gateway.device_specs) - set(devices):
         gateway.remove_device(address)

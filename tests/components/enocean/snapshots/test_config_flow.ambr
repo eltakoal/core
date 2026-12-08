@@ -39,6 +39,146 @@
     }),
   ])
 # ---
+# name: test_rocker_switch_form_device_types
+  list([
+    dict({
+      'label': 'Eltako F1T55E – Wireless 1-way pushbutton in E-Design55',
+      'value': 'ELTAKO/F1T55E',
+    }),
+    dict({
+      'label': 'Eltako F1T80 – Wireless 1-way pushbutton without battery or wire',
+      'value': 'ELTAKO/F1T80',
+    }),
+    dict({
+      'label': 'Eltako F2T55E – Wireless 2-way pushbutton in E-Design55 (also F2T55EOR, without frame)',
+      'value': 'ELTAKO/F2T55E',
+    }),
+    dict({
+      'label': 'Eltako F2T55EB – Wireless 2-way pushbutton with battery in E-Design55',
+      'value': 'ELTAKO/F2T55EB',
+    }),
+    dict({
+      'label': 'Eltako F2ZT55E – Wireless 2-way central control pushbutton in E-Design55',
+      'value': 'ELTAKO/F2ZT55E',
+    }),
+    dict({
+      'label': 'Eltako F4T55E – Wireless 4-way pushbutton in E-Design55 (also F4T55EOR, without frame)',
+      'value': 'ELTAKO/F4T55E',
+    }),
+    dict({
+      'label': 'Eltako F4T55EB – Wireless 4-way pushbutton with battery in E-Design55',
+      'value': 'ELTAKO/F4T55EB',
+    }),
+    dict({
+      'label': 'Eltako F4USM61B – Wireless 4-way universal transmitter module (factory setting); inputs E1 to E4 are buttons b0, b1, a0 and a1, opening a contact releases it',
+      'value': 'ELTAKO/F4USM61B',
+    }),
+    dict({
+      'label': 'Eltako F6T55EB – Wireless 6-way pushbutton without wire; two rockers on one sender ID and the third on a second sender ID, to be added as two devices',
+      'value': 'ELTAKO/F6T55EB',
+    }),
+    dict({
+      'label': 'Eltako FASM60 – Wireless outdoor transmitter module 2 channels; input A1 is button b0, input A3 button b1, opening the contact releases it',
+      'value': 'ELTAKO/FASM60',
+    }),
+    dict({
+      'label': 'Eltako FHS2 – Wireless 2-way handheld transmitter without battery or wire, with rocker',
+      'value': 'ELTAKO/FHS2',
+    }),
+    dict({
+      'label': 'Eltako FHS4 – Wireless 4-way handheld transmitter without battery or wire, with double rocker',
+      'value': 'ELTAKO/FHS4',
+    }),
+    dict({
+      'label': 'Eltako FKD – Wireless bell pushbutton without battery or wire',
+      'value': 'ELTAKO/FKD',
+    }),
+    dict({
+      'label': 'Eltako FKF65 – Key card switch in E-Design65; inserting a card presses the push button, removing it releases it',
+      'value': 'ELTAKO/FKF65',
+    }),
+    dict({
+      'label': 'Eltako FMH1W – Wireless mini handheld transmitter, waterproof, without battery or wire',
+      'value': 'ELTAKO/FMH1W',
+    }),
+    dict({
+      'label': 'Eltako FMH2 – Wireless 2-way mini handheld transmitter laser engraved 0+I, without battery or wire',
+      'value': 'ELTAKO/FMH2',
+    }),
+    dict({
+      'label': 'Eltako FMH2S – Wireless 2-way mini handheld transmitter for key ring laser engraved 0+I, without battery or wire',
+      'value': 'ELTAKO/FMH2S',
+    }),
+    dict({
+      'label': 'Eltako FMH4 – Wireless 4-way mini handheld transmitter, laser engraved 1+2+3+4, without battery or wire',
+      'value': 'ELTAKO/FMH4',
+    }),
+    dict({
+      'label': 'Eltako FMH4S – Wireless mini handheld transmitter for key ring, laser engraved 1+2+3+4, without battery or wire',
+      'value': 'ELTAKO/FMH4S',
+    }),
+    dict({
+      'label': 'Eltako FMH8 – Wireless 8-way mini handheld transmitter, laser engraved 1+2+3+4+5+6+7+8, without battery or wire; two radio modules with a sender ID each (buttons 1–4 and 5–8), to be added as two devices',
+      'value': 'ELTAKO/FMH8',
+    }),
+    dict({
+      'label': 'Eltako FNSN55EB – Wireless 1-way proximity sensor with NanoPower technology in E-Design55; sends like a push button when a hand approaches and is removed',
+      'value': 'ELTAKO/FNSN55EB',
+    }),
+    dict({
+      'label': 'Eltako FPE-1 – Wireless position switch without battery or wire',
+      'value': 'ELTAKO/FPE-1',
+    }),
+    dict({
+      'label': 'Eltako FS55E – Wireless switch without battery or wire in E-Design55; top is button b0, bottom button b1, with no release telegram',
+      'value': 'ELTAKO/FS55E',
+    }),
+    dict({
+      'label': 'Eltako FSM61 – Wireless 2-fold transmitter module; input A1 is button b0, input A3 button b1, opening the contact releases it',
+      'value': 'ELTAKO/FSM61',
+    }),
+    dict({
+      'label': 'Eltako FSMTB – Wireless transmitter module for key switches and industrial pushbuttons, with battery; key right is button b0, key left button b1, the centre position releases it',
+      'value': 'ELTAKO/FSMTB',
+    }),
+    dict({
+      'label': 'Eltako FT4F – Wireless flat pushbutton without battery or wire',
+      'value': 'ELTAKO/FT4F',
+    }),
+    dict({
+      'label': 'Eltako FT55 – Wireless pushbutton 55x55mm without battery and wire',
+      'value': 'ELTAKO/FT55',
+    }),
+    dict({
+      'label': 'Eltako FZS65 – Wireless pull switch in E-Design65; pulling the handle is button a0, letting go releases it',
+      'value': 'ELTAKO/FZS65',
+    }),
+    dict({
+      'label': 'Jung ENO – Wireless wall switch',
+      'value': 'JUNG/ENO',
+    }),
+    dict({
+      'label': 'Omnio WS-CH-102 – Wireless wall switch',
+      'value': 'OMNIO/WS-CH-102',
+    }),
+    dict({
+      'label': 'Trio 2 Sys Wall Switch – Wireless wall switch',
+      'value': 'TRIO_2_SYS/WALL-SWITCH',
+    }),
+    dict({
+      'label': 'EEP F6-01-01 – Push button',
+      'value': 'EEP/F6-01-01',
+    }),
+    dict({
+      'label': 'EEP F6-02-01 – Light and blind control – application style 1',
+      'value': 'EEP/F6-02-01',
+    }),
+    dict({
+      'label': 'EEP F6-02-02 – Light and blind control – application style 2',
+      'value': 'EEP/F6-02-02',
+    }),
+  ])
+# ---
 # name: test_sensor_form_device_types
   list([
     dict({

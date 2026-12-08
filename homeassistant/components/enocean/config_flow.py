@@ -32,6 +32,7 @@ from homeassistant.config_entries import (
 )
 from homeassistant.const import CONF_DEVICE, CONF_DEVICE_CLASS, CONF_ID
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.data_entry_flow import Optional
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.selector import (
     BooleanSelector,
@@ -100,20 +101,6 @@ CONF_TEACH_IN_LATER = "teach_in_later"
 
 TEACH_IN_SCHEMA = probatio.Schema(
     {probatio.Optional(CONF_TEACH_IN_LATER, default=False): BooleanSelector()}
-)
-
-ROCKER_SWITCH_SCHEMA = probatio.Schema(
-    {
-        probatio.Required(CONF_ID): cv.string,
-        probatio.Optional(CONF_DEVICE_CLASS): SelectSelector(
-            SelectSelectorConfig(
-                options=[cls.value for cls in BinarySensorDeviceClass],
-                mode=SelectSelectorMode.DROPDOWN,
-                translation_key="binary_sensor_device_class",
-                sort=True,
-            )
-        ),
-    }
 )
 
 
@@ -252,30 +239,81 @@ def _next_sender_slot(
     return next((slot for slot in free if slot < lowest), free[0] if free else None)
 
 
+def _is_button(device_type: DeviceType) -> bool:
+    """Return whether a device has buttons, and reports nothing but what they do."""
+    entities = EEP_SPECIFICATIONS[device_type.eep].entities
+    observables = {
+        observable for entity in entities for observable in entity.observables
+    }
+    return observables == {Observable.BUTTON_EVENT} and not any(
+        entity.actions for entity in entities
+    )
+
+
+def _device_type_selector(
+    device_type_ids: list[str], mode: SelectSelectorMode, *, sort: bool
+) -> SelectSelector:
+    """Return the selector that asks for one of the device types."""
+    return SelectSelector(
+        SelectSelectorConfig(
+            options=[
+                SelectOptionDict(
+                    value=device_type_id,
+                    label=_device_type_label(DEVICE_TYPES[device_type_id]),
+                )
+                for device_type_id in device_type_ids
+            ],
+            mode=mode,
+            sort=sort,
+        )
+    )
+
+
 def _device_schema(
     device_type_ids: list[str], mode: SelectSelectorMode, *, sort: bool
 ) -> probatio.Schema:
     """Return the form that asks for one of the device types and the ID of a device."""
     return probatio.Schema(
         {
-            probatio.Required(CONF_DEVICE_TYPE_ID): SelectSelector(
-                SelectSelectorConfig(
-                    options=[
-                        SelectOptionDict(
-                            value=device_type_id,
-                            label=_device_type_label(DEVICE_TYPES[device_type_id]),
-                        )
-                        for device_type_id in device_type_ids
-                    ],
-                    mode=mode,
-                    sort=sort,
-                )
+            probatio.Required(CONF_DEVICE_TYPE_ID): _device_type_selector(
+                device_type_ids, mode, sort=sort
             ),
             probatio.Required(CONF_ID): cv.string,
         }
     )
 
 
+# A pushbutton or rocker switch: the rocker switch as YAML knew it unless another
+# type is chosen. Only that one has a binary sensor, which can have a device class.
+ROCKER_SWITCH_SCHEMA = probatio.Schema(
+    {
+        probatio.Required(
+            CONF_DEVICE_TYPE_ID, default=DEVICE_TYPE_ROCKER_SWITCH
+        ): _device_type_selector(
+            _products_first(
+                [
+                    device_type_id
+                    for device_type_id, device_type in DEVICE_TYPES.items()
+                    if _is_button(device_type) and _is_offered(device_type)
+                ]
+            ),
+            SelectSelectorMode.DROPDOWN,
+            sort=False,
+        ),
+        probatio.Required(CONF_ID): cv.string,
+        Optional(
+            CONF_DEVICE_CLASS,
+            visible={"field": CONF_DEVICE_TYPE_ID, "value": DEVICE_TYPE_ROCKER_SWITCH},
+        ): SelectSelector(
+            SelectSelectorConfig(
+                options=[cls.value for cls in BinarySensorDeviceClass],
+                mode=SelectSelectorMode.DROPDOWN,
+                translation_key="binary_sensor_device_class",
+                sort=True,
+            )
+        ),
+    }
+)
 WATER_SENSOR_SCHEMA = _device_schema(
     WATER_SENSOR_DEVICE_TYPES, SelectSelectorMode.LIST, sort=False
 )
@@ -540,7 +578,7 @@ class EnOceanDeviceSubentryFlowHandler(ConfigSubentryFlow):
     async def async_step_rocker_switch(
         self, user_input: dict[str, Any] | None = None
     ) -> SubentryFlowResult:
-        """Add a rocker switch."""
+        """Add a pushbutton or a rocker switch."""
         errors: dict[str, str] = {}
         if user_input is not None:
             try:
@@ -551,14 +589,17 @@ class EnOceanDeviceSubentryFlowHandler(ConfigSubentryFlow):
                 if self._is_configured(address):
                     errors[CONF_ID] = "already_configured_device"
                 else:
-                    data = {
-                        CONF_ID: address,
-                        CONF_DEVICE_TYPE_ID: DEVICE_TYPE_ROCKER_SWITCH,
-                    }
+                    device_type_id: str = user_input[CONF_DEVICE_TYPE_ID]
+                    data = {CONF_ID: address, CONF_DEVICE_TYPE_ID: device_type_id}
                     if CONF_DEVICE_CLASS in user_input:
                         data[CONF_DEVICE_CLASS] = user_input[CONF_DEVICE_CLASS]
+                    name = (
+                        "Rocker switch"
+                        if device_type_id == DEVICE_TYPE_ROCKER_SWITCH
+                        else _device_type_name(DEVICE_TYPES[device_type_id])
+                    )
                     return self.async_create_entry(
-                        title=f"Rocker switch {address}", data=data, unique_id=address
+                        title=f"{name} {address}", data=data, unique_id=address
                     )
 
         return self.async_show_form(

@@ -1,6 +1,6 @@
 """Test the EnOcean integration."""
 
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 from enocean_async import (
     DEVICE_TYPES,
@@ -21,7 +21,7 @@ from homeassistant.components.enocean.const import (
     SUBENTRY_TYPE_DEVICE,
 )
 from homeassistant.config_entries import ConfigEntryState, ConfigSubentryData
-from homeassistant.const import CONF_DEVICE, CONF_ID
+from homeassistant.const import CONF_DEVICE, CONF_ID, Platform
 from homeassistant.core import HomeAssistant
 
 from .conftest import GATEWAY_EURID
@@ -113,20 +113,24 @@ async def test_gateway_uses_stored_protocol(
 async def test_devices_decoded_by_the_library_are_given_to_the_gateway(
     hass: HomeAssistant, mock_gateway: Mock
 ) -> None:
-    """Test that the gateway learns the devices of the entry, but no rocker switch."""
+    """Test that the gateway learns the devices of the entry that have a device type.
+
+    A device that only has sensors from YAML is read by those sensors themselves.
+    """
     config_entry = MockConfigEntry(
         domain=DOMAIN,
         data={CONF_DEVICE: "/dev/ttyUSB0"},
         subentries_data=[
             ConfigSubentryData(
-                data={CONF_ID: address, CONF_DEVICE_TYPE_ID: device_type_id},
+                data={CONF_ID: address, **data},
                 subentry_type=SUBENTRY_TYPE_DEVICE,
                 title=address,
                 unique_id=address,
             )
-            for address, device_type_id in (
-                ("DE:AD:BE:01", DEVICE_TYPE_ROCKER_SWITCH),
-                ("DE:AD:BE:02", "ELTAKO/FWS81"),
+            for address, data in (
+                ("DE:AD:BE:01", {CONF_DEVICE_TYPE_ID: DEVICE_TYPE_ROCKER_SWITCH}),
+                ("DE:AD:BE:02", {CONF_DEVICE_TYPE_ID: "ELTAKO/FWS81"}),
+                ("DE:AD:BE:03", {Platform.SENSOR: {"humidity": {"name": "Attic"}}}),
             )
         ],
     )
@@ -136,9 +140,10 @@ async def test_devices_decoded_by_the_library_are_given_to_the_gateway(
     await hass.async_block_till_done()
 
     assert config_entry.state is ConfigEntryState.LOADED
-    mock_gateway.add_device.assert_called_once_with(
-        EURID("DE:AD:BE:02"), DEVICE_TYPES["ELTAKO/FWS81"]
-    )
+    assert mock_gateway.add_device.call_args_list == [
+        call(EURID("DE:AD:BE:01"), DEVICE_TYPES[DEVICE_TYPE_ROCKER_SWITCH]),
+        call(EURID("DE:AD:BE:02"), DEVICE_TYPES["ELTAKO/FWS81"]),
+    ]
 
 
 @pytest.mark.parametrize(

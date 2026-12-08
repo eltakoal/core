@@ -40,6 +40,7 @@ from homeassistant.components.enocean.const import (
     OBSERVED_SENSORS,
     SUBENTRY_TYPE_DEVICE,
 )
+from homeassistant.components.event import DOMAIN as EVENT_DOMAIN
 from homeassistant.components.light import DOMAIN as LIGHT_DOMAIN
 from homeassistant.components.sensor import DOMAIN as SENSOR_DOMAIN
 from homeassistant.components.switch import DOMAIN as SWITCH_DOMAIN
@@ -2075,3 +2076,184 @@ async def test_teach_in_later_after_the_gateway_was_unloaded(
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert _sender_slot(mock_config_entry, "DE:AD:BE:EF") == "126"
+
+
+@pytest.mark.parametrize(
+    ("device_type_id", "title", "entity_ids"),
+    [
+        pytest.param(
+            "ELTAKO/F4T55E",
+            "Eltako F4T55E DE:AD:BE:EF",
+            [
+                "event.eltako_f4t55e_de_ad_be_ef_button_a0",
+                "event.eltako_f4t55e_de_ad_be_ef_button_a1",
+                "event.eltako_f4t55e_de_ad_be_ef_button_b0",
+                "event.eltako_f4t55e_de_ad_be_ef_button_b1",
+            ],
+            id="rocker_switch",
+        ),
+        pytest.param(
+            "ELTAKO/F1T55E",
+            "Eltako F1T55E DE:AD:BE:EF",
+            ["event.eltako_f1t55e_de_ad_be_ef"],
+            id="pushbutton",
+        ),
+        # the library knows from its catalog that its card stays in for long
+        pytest.param(
+            "ELTAKO/FKF65",
+            "Eltako FKF65 DE:AD:BE:EF",
+            ["event.eltako_fkf65_de_ad_be_ef"],
+            id="key_card_switch",
+        ),
+    ],
+)
+async def test_add_button_of_the_catalog(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_gateway: Mock,
+    device_type_id: str,
+    title: str,
+    entity_ids: list[str],
+) -> None:
+    """Test that a pushbutton or rocker switch of the catalog gets its event entities."""
+    result = await _start_add_device_flow(hass, mock_config_entry)
+
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"],
+        user_input={CONF_DEVICE_TYPE_ID: device_type_id, CONF_ID: "de:ad:be:ef"},
+    )
+    await hass.async_block_till_done()
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    (subentry,) = mock_config_entry.subentries.values()
+    assert subentry.title == title
+    assert subentry.unique_id == "DE:AD:BE:EF"
+    assert subentry.data == {
+        CONF_ID: "DE:AD:BE:EF",
+        CONF_DEVICE_TYPE_ID: device_type_id,
+    }
+    assert sorted(hass.states.async_entity_ids()) == entity_ids
+    mock_gateway.add_device.assert_called_once_with(
+        EURID("DE:AD:BE:EF"), DEVICE_TYPES[device_type_id]
+    )
+    assert mock_gateway.start.call_count == 1
+    mock_gateway.stop.assert_not_called()
+
+
+async def test_add_generic_rocker_switch_gets_event_entities_too(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry, mock_gateway: Mock
+) -> None:
+    """Test that the rocker switch YAML knew is the default, and gets both.
+
+    It has its binary sensor, and the event entities of its buttons.
+    """
+    result = await _start_add_device_flow(hass, mock_config_entry)
+
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], user_input={CONF_ID: "de:ad:be:ef"}
+    )
+    await hass.async_block_till_done()
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    (subentry,) = mock_config_entry.subentries.values()
+    assert subentry.unique_id == "DE:AD:BE:EF"
+    assert subentry.data == {
+        CONF_ID: "DE:AD:BE:EF",
+        CONF_DEVICE_TYPE_ID: DEVICE_TYPE_ROCKER_SWITCH,
+    }
+    assert hass.states.async_entity_ids(BINARY_SENSOR_DOMAIN) == [
+        "binary_sensor.rocker_switch_de_ad_be_ef"
+    ]
+    assert sorted(hass.states.async_entity_ids(EVENT_DOMAIN)) == [
+        "event.rocker_switch_de_ad_be_ef_button_a0",
+        "event.rocker_switch_de_ad_be_ef_button_a1",
+        "event.rocker_switch_de_ad_be_ef_button_b0",
+        "event.rocker_switch_de_ad_be_ef_button_b1",
+    ]
+    mock_gateway.add_device.assert_called_once_with(
+        EURID("DE:AD:BE:EF"), DEVICE_TYPES[DEVICE_TYPE_ROCKER_SWITCH]
+    )
+
+
+@pytest.mark.usefixtures("mock_gateway")
+async def test_device_class_is_only_taken_for_the_generic_rocker_switch(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry
+) -> None:
+    """Test that a device without a binary sensor is stored without a device class.
+
+    The form only shows the device class for the rocker switch that has one.
+    """
+    result = await _start_add_device_flow(hass, mock_config_entry)
+
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"],
+        user_input={
+            CONF_DEVICE_TYPE_ID: "ELTAKO/F4T55E",
+            CONF_ID: "DE:AD:BE:EF",
+            CONF_DEVICE_CLASS: "door",
+        },
+    )
+    await hass.async_block_till_done()
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    (subentry,) = mock_config_entry.subentries.values()
+    assert subentry.unique_id == "DE:AD:BE:EF"
+    assert subentry.data == {
+        CONF_ID: "DE:AD:BE:EF",
+        CONF_DEVICE_TYPE_ID: "ELTAKO/F4T55E",
+    }
+    assert not hass.states.async_entity_ids(BINARY_SENSOR_DOMAIN)
+
+
+@pytest.mark.parametrize(
+    "device_type_id",
+    [
+        pytest.param("EEP/A5-02-05", id="sensor"),
+        pytest.param("ELTAKO/FWS81", id="water_sensor"),
+        pytest.param("EEP/D2-01-07", id="actuator"),
+        # its pushbutton telegrams are read as motion, not as buttons
+        pytest.param("ELTAKO/FABH130", id="motion_sensor_on_a_rocker_profile"),
+    ],
+)
+@pytest.mark.usefixtures("mock_gateway")
+async def test_rocker_switch_form_offers_buttons_only(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry, device_type_id: str
+) -> None:
+    """Test that a device which reports no button events cannot be chosen."""
+    assert device_type_id in DEVICE_TYPES
+    result = await _start_add_device_flow(hass, mock_config_entry)
+
+    with pytest.raises(InvalidData):
+        await hass.config_entries.subentries.async_configure(
+            result["flow_id"],
+            user_input={CONF_DEVICE_TYPE_ID: device_type_id, CONF_ID: "DE:AD:BE:EF"},
+        )
+
+    assert not mock_config_entry.subentries
+
+
+@pytest.mark.usefixtures("mock_gateway")
+async def test_rocker_switch_form_device_types(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    snapshot: SnapshotAssertion,
+) -> None:
+    """Test which device types of the library's catalog can be added as a button.
+
+    The list is calculated from the catalog, so a new version of the library can
+    change it.
+    """
+    result = await _start_add_device_flow(hass, mock_config_entry)
+
+    selector = result["data_schema"].schema[CONF_DEVICE_TYPE_ID]
+    assert selector.config["options"] == snapshot
+    # the products come first, then the profiles, each in the order of their labels
+    labels = [option["label"] for option in selector.config["options"]]
+    products = [label for label in labels if not label.startswith("EEP ")]
+    profiles = [label for label in labels if label.startswith("EEP ")]
+    assert labels == products + profiles
+    assert products == sorted(products, key=str.casefold)
+    assert profiles == sorted(profiles, key=str.casefold)
+    assert DEVICE_TYPE_ROCKER_SWITCH in [
+        option["value"] for option in selector.config["options"]
+    ]
