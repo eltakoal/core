@@ -22,7 +22,11 @@ from pytest_homeassistant.common import MockConfigEntry, async_capture_events
 from syrupy.assertion import SnapshotAssertion
 
 from homeassistant.components.binary_sensor import DOMAIN as BINARY_SENSOR_DOMAIN
-from homeassistant.components.enocean.config_flow import EnOceanFlowHandler
+from homeassistant.components.button import DOMAIN as BUTTON_DOMAIN, SERVICE_PRESS
+from homeassistant.components.enocean.config_flow import (
+    CONF_TEACH_IN_LATER,
+    EnOceanFlowHandler,
+)
 from homeassistant.components.enocean.const import (
     CONF_DEVICE_TYPE_ID,
     CONF_LOWEST_SENDER_SLOT,
@@ -47,9 +51,11 @@ from homeassistant.config_entries import (
 )
 from homeassistant.const import (
     ATTR_DEVICE_CLASS,
+    ATTR_ENTITY_ID,
     CONF_DEVICE,
     CONF_DEVICE_CLASS,
     CONF_ID,
+    STATE_UNAVAILABLE,
     STATE_UNKNOWN,
 )
 from homeassistant.core import HomeAssistant
@@ -1683,7 +1689,10 @@ async def test_add_dimmer(
     state = hass.states.get("light.eltako_fud61npn_de_ad_be_ef")
     assert state is not None
     assert state.state == STATE_UNKNOWN
-    assert hass.states.async_entity_ids() == ["light.eltako_fud61npn_de_ad_be_ef"]
+    assert sorted(hass.states.async_entity_ids()) == [
+        "button.eltako_fud61npn_de_ad_be_ef_teach_in",
+        "light.eltako_fud61npn_de_ad_be_ef",
+    ]
     assert mock_gateway.start.call_count == 1
     mock_gateway.stop.assert_not_called()
 
@@ -1804,3 +1813,166 @@ async def test_light_form_device_types(
     labels = [option["label"] for option in selector.config["options"]]
     assert labels == sorted(labels, key=str.casefold)
     assert selector.config["sort"] is False
+
+
+async def _teach_in_later(hass: HomeAssistant, flow_id: str) -> SubentryFlowResult:
+    """Choose to teach the actuator in later, with its button."""
+    result = await hass.config_entries.subentries.async_configure(
+        flow_id, user_input={CONF_TEACH_IN_LATER: True}
+    )
+    await hass.async_block_till_done()
+    return result
+
+
+async def test_add_relay_that_is_taught_in_later(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry, mock_gateway: Mock
+) -> None:
+    """Test that a relay can be stored first and taught in with its button later.
+
+    It gets its sender at once, so that nothing it is sent before it is taught in
+    reaches another actuator.
+    """
+    result = await _start_add_device_flow(hass, mock_config_entry, "switch")
+    result = await _choose_switch(hass, result["flow_id"])
+
+    result = await _teach_in_later(hass, result["flow_id"])
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    (subentry,) = mock_config_entry.subentries.values()
+    assert subentry.unique_id == "DE:AD:BE:EF"
+    assert subentry.data == {
+        CONF_ID: "DE:AD:BE:EF",
+        CONF_DEVICE_TYPE_ID: RELAY,
+        CONF_SENDER_SLOT: "126",
+    }
+    assert mock_config_entry.data[CONF_LOWEST_SENDER_SLOT] == 126
+    mock_gateway.add_device.assert_called_once_with(
+        EURID("DE:AD:BE:EF"), DEVICE_TYPES[RELAY], sender=BaseAddress("FF:80:00:7E")
+    )
+    mock_gateway.send_command.assert_not_called()
+    assert hass.states.async_entity_ids(SWITCH_DOMAIN) == [
+        "switch.eltako_fsr61np_de_ad_be_ef"
+    ]
+    assert hass.states.async_entity_ids(BUTTON_DOMAIN) == [
+        "button.eltako_fsr61np_de_ad_be_ef_teach_in"
+    ]
+
+
+async def test_actuators_taught_in_later_get_a_sender_each(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry, mock_gateway: Mock
+) -> None:
+    """Test that a sender is kept for each actuator that is not taught in yet."""
+    result = await _start_add_device_flow(hass, mock_config_entry, "switch")
+    result = await _choose_switch(hass, result["flow_id"], device_id="DE:AD:BE:01")
+    result = await _teach_in_later(hass, result["flow_id"])
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["unique_id"] == "DE:AD:BE:01"
+
+    result = await _open_add_device_form(hass, mock_config_entry, "light")
+    result = await _choose_light(hass, result["flow_id"], device_id="DE:AD:BE:02")
+    result = await _teach_in_later(hass, result["flow_id"])
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["unique_id"] == "DE:AD:BE:02"
+    assert _sender_slot(mock_config_entry, "DE:AD:BE:01") == "126"
+    assert _sender_slot(mock_config_entry, "DE:AD:BE:02") == "125"
+    mock_gateway.send_command.assert_not_called()
+
+
+async def test_teach_in_later_while_the_dongle_is_not_connected(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry, mock_gateway: Mock
+) -> None:
+    """Test that an actuator can be stored while the dongle is away: nothing is sent."""
+    result = await _start_add_device_flow(hass, mock_config_entry, "switch")
+    result = await _choose_switch(hass, result["flow_id"])
+    mock_gateway.is_connected = False
+
+    result = await _teach_in_later(hass, result["flow_id"])
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["unique_id"] == "DE:AD:BE:EF"
+    assert _sender_slot(mock_config_entry, "DE:AD:BE:EF") == "126"
+    mock_gateway.add_device.assert_called_once_with(
+        EURID("DE:AD:BE:EF"), DEVICE_TYPES[RELAY], sender=BaseAddress("FF:80:00:7E")
+    )
+    mock_gateway.send_command.assert_not_called()
+    # it cannot be taught in either until the dongle is back
+    button = hass.states.get("button.eltako_fsr61np_de_ad_be_ef_teach_in")
+    assert button.state == STATE_UNAVAILABLE
+
+
+async def test_actuator_added_for_later_is_taught_in_with_its_button(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry, mock_gateway: Mock
+) -> None:
+    """Test that the button sends the learn telegram the add flow left out."""
+    result = await _start_add_device_flow(hass, mock_config_entry, "light")
+    result = await _choose_light(hass, result["flow_id"])
+    result = await _teach_in_later(hass, result["flow_id"])
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["unique_id"] == "DE:AD:BE:EF"
+    mock_gateway.send_command.assert_not_called()
+
+    await hass.services.async_call(
+        BUTTON_DOMAIN,
+        SERVICE_PRESS,
+        {ATTR_ENTITY_ID: "button.eltako_fud61npn_de_ad_be_ef_teach_in"},
+        blocking=True,
+    )
+
+    mock_gateway.send_command.assert_awaited_once_with(
+        EURID("DE:AD:BE:EF"), LearnTelegram()
+    )
+
+
+async def test_teach_in_later_without_a_free_sender(
+    hass: HomeAssistant, mock_gateway: Mock
+) -> None:
+    """Test that an actuator is not stored without a sender of its own."""
+    # leave the address of the dongle, its base ID and one address after it
+    for sender in list(mock_gateway.sender_slots)[3:]:
+        del mock_gateway.sender_slots[sender]
+    config_entry = _entry_with_relay("1")
+    result = await _start_add_device_flow(hass, config_entry, "switch")
+    result = await _choose_switch(hass, result["flow_id"])
+
+    result = await _teach_in_later(hass, result["flow_id"])
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "teach_in"
+    assert result["errors"] == {"base": "no_free_sender_slot"}
+    assert len(config_entry.subentries) == 1
+    assert mock_gateway.device_spec(EURID("DE:AD:BE:EF")) is None
+
+    # removing the other relay frees its sender
+    (subentry_id,) = config_entry.subentries
+    hass.config_entries.async_remove_subentry(config_entry, subentry_id)
+    await hass.async_block_till_done()
+    result = await _teach_in_later(hass, result["flow_id"])
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert _sender_slot(config_entry, "DE:AD:BE:EF") == "1"
+
+
+async def test_teach_in_later_after_the_gateway_was_unloaded(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry, mock_gateway: Mock
+) -> None:
+    """Test that no sender is given out while the gateway is not set up."""
+    result = await _start_add_device_flow(hass, mock_config_entry, "switch")
+    result = await _choose_switch(hass, result["flow_id"])
+    await hass.config_entries.async_unload(mock_config_entry.entry_id)
+    mock_gateway.add_device.reset_mock()
+
+    result = await _teach_in_later(hass, result["flow_id"])
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "teach_in"
+    assert result["errors"] == {"base": "not_connected"}
+    assert not mock_config_entry.subentries
+    mock_gateway.add_device.assert_not_called()
+
+    await hass.config_entries.async_setup(mock_config_entry.entry_id)
+    await hass.async_block_till_done()
+    result = await _teach_in_later(hass, result["flow_id"])
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert _sender_slot(mock_config_entry, "DE:AD:BE:EF") == "126"

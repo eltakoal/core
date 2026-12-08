@@ -96,14 +96,11 @@ SWITCH_ACTIONS = frozenset(
 )
 # The commands of the library that dim an entity of a device
 LIGHT_ACTIONS = frozenset({Instructable.CENTRAL_DIM, Instructable.CENTRAL_DIM_OFF})
-# The commands of a device that have no entity: the queries of its state, and the
-# learn telegram, which is sent when the device is added
+# The command of the library that teaches a device the sender it is sent to from
+TEACH_IN_ACTIONS = frozenset({Instructable.LEARN_TELEGRAM})
+# The commands of a device that have no entity: the queries of its state
 ACTIONS_WITHOUT_ENTITY = frozenset(
-    {
-        Instructable.LEARN_TELEGRAM,
-        Instructable.QUERY_ACTUATOR_MEASUREMENT,
-        Instructable.QUERY_ACTUATOR_STATUS,
-    }
+    {Instructable.QUERY_ACTUATOR_MEASUREMENT, Instructable.QUERY_ACTUATOR_STATUS}
 )
 
 SIGNAL_DEVICE_ADDED = "enocean.device_added"
@@ -117,6 +114,7 @@ LOGGER = logging.getLogger(__package__)
 
 PLATFORMS = [
     Platform.BINARY_SENSOR,
+    Platform.BUTTON,
     Platform.LIGHT,
     Platform.SENSOR,
     Platform.SWITCH,

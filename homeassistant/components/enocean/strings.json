@@ -98,7 +98,13 @@
           "title": "Add a switch"
         },
         "teach_in": {
-          "description": "Set the actuator to its learn mode, as its manual describes, then select **Submit**. Home Assistant sends a learn telegram from a sender that only this actuator gets. After that, the actuator follows the commands of Home Assistant.",
+          "data": {
+            "teach_in_later": "Teach in later"
+          },
+          "data_description": {
+            "teach_in_later": "Store the actuator without sending the learn telegram; the actuator does not have to be in its learn mode now. Teach it in afterwards with the **Teach in** button of the device. Until then it does not react to Home Assistant."
+          },
+          "description": "Set the actuator to its learn mode, as its manual describes, then select **Submit**. Home Assistant sends a learn telegram from a sender that only this actuator gets. After that, the actuator follows the commands of Home Assistant. To do this at another time, select **Teach in later** instead.",
           "title": "Teach in the actuator"
         },
         "user": {
@@ -127,6 +133,11 @@
     }
   },
   "entity": {
+    "button": {
+      "teach_in": {
+        "name": "Teach in"
+      }
+    },
     "sensor": {
       "window_state": {
         "name": "Window state",

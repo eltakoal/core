@@ -7,7 +7,6 @@ from typing import Any, override
 from enocean_async import (
     DEVICE_TYPES,
     EEP_SPECIFICATIONS,
-    DeviceAddress,
     DeviceType,
     Gateway,
     Instructable,
@@ -34,6 +33,7 @@ from homeassistant.const import CONF_DEVICE, CONF_DEVICE_CLASS, CONF_ID
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.selector import (
+    BooleanSelector,
     SelectOptionDict,
     SelectSelector,
     SelectSelectorConfig,
@@ -60,6 +60,7 @@ from .const import (
     SENDER_SLOT_EURID,
     SUBENTRY_TYPE_DEVICE,
     SWITCH_ACTIONS,
+    TEACH_IN_ACTIONS,
     TEACH_IN_SENDER_SLOTS,
     WATER_SENSOR_DEVICE_TYPES,
 )
@@ -88,6 +89,12 @@ MANUAL_SCHEMA = probatio.Schema(
     {
         probatio.Required(CONF_DEVICE): cv.string,
     }
+)
+
+CONF_TEACH_IN_LATER = "teach_in_later"
+
+TEACH_IN_SCHEMA = probatio.Schema(
+    {probatio.Optional(CONF_TEACH_IN_LATER, default=False): BooleanSelector()}
 )
 
 ROCKER_SWITCH_SCHEMA = probatio.Schema(
@@ -165,7 +172,7 @@ def _is_actuator(device_type: DeviceType, actions: frozenset[Instructable]) -> b
     """Return whether a device has entities for these commands, and for no others.
 
     A device with further commands, such as those of a cover, has no entities
-    for them.
+    for them. A device may also be taught in, which its button does.
     """
     commands = [
         entity.actions
@@ -173,7 +180,9 @@ def _is_actuator(device_type: DeviceType, actions: frozenset[Instructable]) -> b
         if entity.actions
     ]
     return any(entity_actions <= actions for entity_actions in commands) and all(
-        entity_actions <= actions or entity_actions <= ACTIONS_WITHOUT_ENTITY
+        entity_actions <= actions
+        or entity_actions <= TEACH_IN_ACTIONS
+        or entity_actions <= ACTIONS_WITHOUT_ENTITY
         for entity_actions in commands
     )
 
@@ -623,49 +632,49 @@ class EnOceanDeviceSubentryFlowHandler(ConfigSubentryFlow):
     async def async_step_teach_in(
         self, user_input: dict[str, Any] | None = None
     ) -> SubentryFlowResult:
-        """Teach the actuator a sender of its own, which it is then switched from."""
+        """Give the actuator a sender of its own, and teach it in now or later.
+
+        An actuator that is taught in later, with its button, gets its sender at
+        once: nothing it is sent before then can reach another actuator.
+        """
         errors: dict[str, str] = {}
         if user_input is not None:
             if self._is_configured(self._device[CONF_ID]):
                 return self.async_abort(reason="already_configured_device")
             entry = self._get_entry()
             address = device_address(self._device[CONF_ID])
-            if (
-                entry.state is not ConfigEntryState.LOADED
-                or not (gateway := entry.runtime_data).is_connected
+            later: bool = user_input[CONF_TEACH_IN_LATER]
+            if entry.state is not ConfigEntryState.LOADED or not (
+                later or entry.runtime_data.is_connected
             ):
                 errors["base"] = "not_connected"
-            elif gateway.device_spec(address) is not None:
+            elif (gateway := entry.runtime_data).device_spec(address) is not None:
                 # it is being taught in from another dialog
                 return self.async_abort(reason="already_configured_device")
             elif (slot := _next_sender_slot(self.hass, entry, gateway)) is None:
                 errors["base"] = "no_free_sender_slot"
-            elif await self._async_teach_in(gateway, address, str(slot)):
-                return self._async_create_device(str(slot))
             else:
+                # The gateway only sends to a device it knows, and a slot is taken
+                # once a device has it. The gateway keeps the device, which is
+                # stored next, unless its learn telegram could not be sent.
+                gateway.add_device(
+                    address,
+                    DEVICE_TYPES[self._device[CONF_DEVICE_TYPE_ID]],
+                    sender=sender_slots(gateway)[str(slot)],
+                )
+                if later or await async_send_command(gateway, address, LearnTelegram()):
+                    return self._async_create_device(str(slot))
+                if gateway.device_spec(address) is not None:
+                    gateway.remove_device(address)
                 errors["base"] = "teach_in_failed"
 
-        return self.async_show_form(step_id="teach_in", errors=errors)
-
-    async def _async_teach_in(
-        self, gateway: Gateway, address: DeviceAddress, slot: str
-    ) -> bool:
-        """Send the learn telegram of the device from a sender slot.
-
-        The gateway only sends to a device it knows, and a slot is taken once a
-        device has it. If the telegram is sent, the gateway keeps the device,
-        which is stored next; if not, it forgets it again.
-        """
-        gateway.add_device(
-            address,
-            DEVICE_TYPES[self._device[CONF_DEVICE_TYPE_ID]],
-            sender=sender_slots(gateway)[slot],
+        return self.async_show_form(
+            step_id="teach_in",
+            data_schema=self.add_suggested_values_to_schema(
+                TEACH_IN_SCHEMA, user_input
+            ),
+            errors=errors,
         )
-        if await async_send_command(gateway, address, LearnTelegram()):
-            return True
-        if gateway.device_spec(address) is not None:
-            gateway.remove_device(address)
-        return False
 
     @callback
     def _async_create_device(self, sender_slot: str) -> SubentryFlowResult:
