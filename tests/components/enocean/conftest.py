@@ -4,8 +4,17 @@ from collections.abc import Generator
 from typing import Final
 from unittest.mock import Mock, PropertyMock, patch
 
-from enocean_async import Gateway
+from enocean_async import (
+    EURID,
+    BaseAddress,
+    DeviceAddress,
+    DeviceType,
+    Gateway,
+    SenderAddress,
+)
+from enocean_async.gateway import SendResult
 from enocean_async.protocol.erp1.telegram import ERP1Telegram
+from enocean_async.protocol.esp3.response import ResponseTelegram
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
 
@@ -18,6 +27,10 @@ from . import TelegramReceiver
 ENTRY_CONFIG: Final[dict[str, str]] = {
     CONF_DEVICE: "/dev/ttyUSB0",
 }
+
+# The addresses of the mocked dongle
+GATEWAY_EURID: Final = EURID("05:00:00:01")
+GATEWAY_BASE_ID: Final = BaseAddress("FF:80:00:00")
 
 
 @pytest.fixture
@@ -48,11 +61,36 @@ def mock_gateway(mock_gateway_class: Mock) -> Mock:
     """
     gateway = mock_gateway_class.return_value
     devices = Gateway(ENTRY_CONFIG[CONF_DEVICE])  # never started
-    gateway.add_device.side_effect = devices.add_device
-    gateway.remove_device.side_effect = devices.remove_device
+    # The dongle sends from its own address and from the 128 addresses of its base ID
+    senders: dict[SenderAddress, list[DeviceAddress]] = {
+        GATEWAY_EURID: [],
+        **{BaseAddress(int(GATEWAY_BASE_ID) + offset): [] for offset in range(128)},
+    }
+
+    def add_device(
+        address: DeviceAddress,
+        device_type: DeviceType,
+        sender: SenderAddress | None = None,
+    ) -> None:
+        devices.add_device(address, device_type, sender)
+        if sender in senders:
+            senders[sender].append(address)
+
+    def remove_device(address: DeviceAddress) -> None:
+        devices.remove_device(address)
+        for addresses in senders.values():
+            if address in addresses:
+                addresses.remove(address)
+
+    gateway.add_device.side_effect = add_device
+    gateway.remove_device.side_effect = remove_device
     gateway.device_spec.side_effect = devices.device_spec
     type(gateway).device_specs = PropertyMock(side_effect=lambda: devices.device_specs)
     gateway.is_connected = True
+    gateway.eurid = GATEWAY_EURID
+    gateway.base_id = GATEWAY_BASE_ID
+    gateway.sender_slots = senders
+    gateway.send_command.return_value = SendResult(ResponseTelegram(), 1.0)
     return gateway
 
 

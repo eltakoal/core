@@ -16,7 +16,9 @@ from homeassistant.helpers.typing import ConfigType
 
 from .const import (
     CONF_DEVICE_TYPE_ID,
+    CONF_LOWEST_SENDER_SLOT,
     CONF_PROTOCOL,
+    CONF_SENDER_SLOT,
     DEVICE_TYPE_ROCKER_SWITCH,
     DOMAIN,
     PLATFORMS,
@@ -26,8 +28,9 @@ from .const import (
     SIGNAL_RECEIVE_MESSAGE,
     SIGNAL_SEND_MESSAGE,
     SUBENTRY_TYPE_DEVICE,
+    TEACH_IN_SENDER_SLOTS,
 )
-from .entity import device_address
+from .entity import device_address, sender_slots
 
 type EnOceanConfigEntry = ConfigEntry[Gateway]
 
@@ -105,18 +108,24 @@ def _async_register_devices(config_entry: EnOceanConfigEntry) -> None:
     """
     gateway = config_entry.runtime_data
     devices = {
-        device_address(subentry.data[CONF_ID]): DEVICE_TYPES[
-            subentry.data[CONF_DEVICE_TYPE_ID]
-        ]
+        device_address(subentry.data[CONF_ID]): subentry
         for subentry in config_entry.get_subentries_of_type(SUBENTRY_TYPE_DEVICE)
         if subentry.data.get(CONF_DEVICE_TYPE_ID)
         not in (None, DEVICE_TYPE_ROCKER_SWITCH)
     }
     for address in set(gateway.device_specs) - set(devices):
         gateway.remove_device(address)
-    for address, device_type in devices.items():
-        if gateway.device_spec(address) is None:
+    senders = sender_slots(gateway)
+    for address, subentry in devices.items():
+        if gateway.device_spec(address) is not None:
+            continue
+        device_type = DEVICE_TYPES[subentry.data[CONF_DEVICE_TYPE_ID]]
+        # An actuator is sent to from the sender it was added with. The dongle
+        # does not have that sender if it was replaced by one with fewer senders.
+        if (sender := senders.get(subentry.data.get(CONF_SENDER_SLOT, ""))) is None:
             gateway.add_device(address, device_type)
+        else:
+            gateway.add_device(address, device_type, sender=sender)
 
 
 async def _async_update_listener(
@@ -129,11 +138,38 @@ async def _async_update_listener(
     their entities take the new title of a renamed device.
     """
     _async_register_devices(config_entry)
+    _async_remember_sender_slots(hass, config_entry)
     _async_rename_devices(hass, config_entry)
     for subentry in config_entry.get_subentries_of_type(SUBENTRY_TYPE_DEVICE):
         async_dispatcher_send(hass, SIGNAL_DEVICE_ADDED, subentry)
         async_dispatcher_send(
             hass, SIGNAL_DEVICE_UPDATED.format(subentry.subentry_id), subentry
+        )
+
+
+@callback
+def _async_remember_sender_slots(
+    hass: HomeAssistant, config_entry: EnOceanConfigEntry
+) -> None:
+    """Remember the lowest sender slot a device of the entry was taught in from.
+
+    The slots are given out from the highest down. A device that was removed may
+    still be installed and react to the sender it learned, so its slot is not
+    given to another device while slots are left that were never used.
+    """
+    lowest = min(
+        (
+            int(slot)
+            for subentry in config_entry.get_subentries_of_type(SUBENTRY_TYPE_DEVICE)
+            if (slot := subentry.data.get(CONF_SENDER_SLOT, "")).isdecimal()
+        ),
+        default=TEACH_IN_SENDER_SLOTS.stop,
+    )
+    if lowest < config_entry.data.get(
+        CONF_LOWEST_SENDER_SLOT, TEACH_IN_SENDER_SLOTS.stop
+    ):
+        hass.config_entries.async_update_entry(
+            config_entry, data={**config_entry.data, CONF_LOWEST_SENDER_SLOT: lowest}
         )
 
 

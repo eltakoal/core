@@ -19,6 +19,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.typing import ConfigType, DiscoveryInfoType
 
+from .const import DATA_YAML_SENDERS
 from .entity import EnOceanEntity, combine_hex
 
 CONF_SENDER_ID = "sender_id"
@@ -38,10 +39,10 @@ PLATFORM_SCHEMA = LIGHT_PLATFORM_SCHEMA.extend(
 )
 
 
-def setup_platform(
+async def async_setup_platform(
     hass: HomeAssistant,
     config: ConfigType,
-    add_entities: AddEntitiesCallback,
+    async_add_entities: AddEntitiesCallback,
     discovery_info: DiscoveryInfoType | None = None,
 ) -> None:
     """Set up the EnOcean light platform."""
@@ -49,7 +50,9 @@ def setup_platform(
     dev_name: str = config[CONF_NAME]
     dev_id: list[int] = config[CONF_ID]
 
-    add_entities([EnOceanLight(sender_id, dev_id, dev_name)])
+    # No device that is taught in gets the sender the dimmer of this light learned
+    hass.data.setdefault(DATA_YAML_SENDERS, set()).add(combine_hex(sender_id))
+    async_add_entities([EnOceanLight(sender_id, dev_id, dev_name)])
 
 
 class EnOceanLight(EnOceanEntity, LightEntity):

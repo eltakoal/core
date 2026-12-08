@@ -1,10 +1,22 @@
 """Tests for EnOcean config flow."""
 
+import asyncio
+from types import MappingProxyType
+from typing import Any
 from unittest.mock import AsyncMock, Mock, patch
 
-from enocean_async import DEVICE_TYPES, EURID, BaseAddress, SerialProtocol
+from enocean_async import (
+    DEVICE_TYPES,
+    EEP_SPECIFICATIONS,
+    EURID,
+    BaseAddress,
+    LearnTelegram,
+    SerialProtocol,
+)
+from enocean_async.gateway import SendResult
 from enocean_async.protocol.erp1.rorg import RORG
 from enocean_async.protocol.erp1.telegram import ERP1Telegram
+from enocean_async.protocol.esp3.response import ResponseCode, ResponseTelegram
 import pytest
 from pytest_homeassistant.common import MockConfigEntry, async_capture_events
 from syrupy.assertion import SnapshotAssertion
@@ -13,18 +25,23 @@ from homeassistant.components.binary_sensor import DOMAIN as BINARY_SENSOR_DOMAI
 from homeassistant.components.enocean.config_flow import EnOceanFlowHandler
 from homeassistant.components.enocean.const import (
     CONF_DEVICE_TYPE_ID,
+    CONF_LOWEST_SENDER_SLOT,
     CONF_PROTOCOL,
+    CONF_SENDER_SLOT,
     DEVICE_TYPE_ROCKER_SWITCH,
     DOMAIN,
     MANUFACTURER,
     SUBENTRY_TYPE_DEVICE,
 )
+from homeassistant.components.light import DOMAIN as LIGHT_DOMAIN
 from homeassistant.components.sensor import DOMAIN as SENSOR_DOMAIN
+from homeassistant.components.switch import DOMAIN as SWITCH_DOMAIN
 from homeassistant.config_entries import (
     SOURCE_IMPORT,
     SOURCE_USB,
     SOURCE_USER,
     ConfigEntryState,
+    ConfigSubentry,
     ConfigSubentryData,
     SubentryFlowResult,
 )
@@ -38,6 +55,9 @@ from homeassistant.const import (
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType, InvalidData
 from homeassistant.helpers.service_info.usb import UsbServiceInfo
+from homeassistant.setup import async_setup_component
+
+from .conftest import GATEWAY_EURID
 
 DETECT_METHOD = "homeassistant.components.enocean.config_flow.detect_serial_protocol"
 GLOB_METHOD = "homeassistant.components.enocean.config_flow.glob.glob"
@@ -458,7 +478,12 @@ async def _open_add_device_form(
     )
     assert result["type"] is FlowResultType.MENU
     assert result["step_id"] == "user"
-    assert result["menu_options"] == ["rocker_switch", "sensor", "water_sensor"]
+    assert result["menu_options"] == [
+        "rocker_switch",
+        "sensor",
+        "switch",
+        "water_sensor",
+    ]
 
     result = await hass.config_entries.subentries.async_configure(
         result["flow_id"], {"next_step_id": kind}
@@ -698,6 +723,7 @@ async def test_add_water_sensor(
     [
         pytest.param("water_sensor", "ELTAKO/FWS81", id="water_sensor"),
         pytest.param("sensor", "EEP/A5-02-05", id="sensor"),
+        pytest.param("switch", "NODON/SIN-2-1-01", id="switch"),
     ],
 )
 @pytest.mark.parametrize(
@@ -981,6 +1007,574 @@ async def test_sensor_form_device_types(
     change it.
     """
     result = await _start_add_device_flow(hass, mock_config_entry, "sensor")
+
+    selector = result["data_schema"].schema[CONF_DEVICE_TYPE_ID]
+    assert selector.config["options"] == snapshot
+    # the products come first, then the profiles, each in the order of their labels
+    labels = [option["label"] for option in selector.config["options"]]
+    products = [label for label in labels if not label.startswith("EEP ")]
+    profiles = [label for label in labels if label.startswith("EEP ")]
+    assert labels == products + profiles
+    assert products == sorted(products, key=str.casefold)
+    assert profiles == sorted(profiles, key=str.casefold)
+    assert selector.config["sort"] is False
+
+
+RELAY = "ELTAKO/FSR61NP"
+
+
+async def _choose_switch(
+    hass: HomeAssistant,
+    flow_id: str,
+    device_type_id: str = RELAY,
+    device_id: str = "de:ad:be:ef",
+) -> SubentryFlowResult:
+    """Fill in the form that asks for the type and the ID of a switch."""
+    return await hass.config_entries.subentries.async_configure(
+        flow_id, user_input={CONF_DEVICE_TYPE_ID: device_type_id, CONF_ID: device_id}
+    )
+
+
+async def _teach_in(hass: HomeAssistant, flow_id: str) -> SubentryFlowResult:
+    """Confirm that the actuator is in its learn mode."""
+    result = await hass.config_entries.subentries.async_configure(
+        flow_id, user_input={}
+    )
+    await hass.async_block_till_done()
+    return result
+
+
+async def _add_relay(
+    hass: HomeAssistant, config_entry: MockConfigEntry, device_id: str
+) -> SubentryFlowResult:
+    """Add a relay to a gateway that is set up, and teach it in."""
+    result = await _open_add_device_form(hass, config_entry, "switch")
+    result = await _choose_switch(hass, result["flow_id"], device_id=device_id)
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "teach_in"
+    return await _teach_in(hass, result["flow_id"])
+
+
+def _sender_slot(config_entry: MockConfigEntry, address: str) -> str:
+    """Return the sender slot stored for the device with an address."""
+    (subentry,) = (
+        subentry
+        for subentry in config_entry.subentries.values()
+        if subentry.unique_id == address
+    )
+    return subentry.data[CONF_SENDER_SLOT]
+
+
+async def test_add_relay(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry, mock_gateway: Mock
+) -> None:
+    """Test that a relay is taught a sender of its own before it is stored."""
+    result = await _start_add_device_flow(hass, mock_config_entry, "switch")
+
+    result = await _choose_switch(hass, result["flow_id"])
+
+    # nothing is sent or stored until the user says the relay is in its learn mode
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "teach_in"
+    assert not result["errors"]
+    assert not mock_config_entry.subentries
+    mock_gateway.add_device.assert_not_called()
+    mock_gateway.send_command.assert_not_called()
+
+    result = await _teach_in(hass, result["flow_id"])
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    (subentry,) = mock_config_entry.subentries.values()
+    assert subentry.subentry_type == SUBENTRY_TYPE_DEVICE
+    assert subentry.title == "Eltako FSR61NP DE:AD:BE:EF"
+    assert subentry.unique_id == "DE:AD:BE:EF"
+    assert subentry.data == {
+        CONF_ID: "DE:AD:BE:EF",
+        CONF_DEVICE_TYPE_ID: RELAY,
+        CONF_SENDER_SLOT: "126",
+    }
+    assert mock_config_entry.data[CONF_LOWEST_SENDER_SLOT] == 126
+
+    # the learn telegram came from the highest address that is given out
+    mock_gateway.add_device.assert_called_once_with(
+        EURID("DE:AD:BE:EF"), DEVICE_TYPES[RELAY], sender=BaseAddress("FF:80:00:7E")
+    )
+    mock_gateway.send_command.assert_awaited_once_with(
+        EURID("DE:AD:BE:EF"), LearnTelegram()
+    )
+    mock_gateway.remove_device.assert_not_called()
+
+    state = hass.states.get("switch.eltako_fsr61np_de_ad_be_ef")
+    assert state is not None
+    assert state.state == STATE_UNKNOWN
+    assert mock_gateway.start.call_count == 1
+    mock_gateway.stop.assert_not_called()
+
+
+async def test_relays_get_a_sender_each(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry, mock_gateway: Mock
+) -> None:
+    """Test that two relays do not learn the same sender.
+
+    A relay reacts to every telegram of a sender it has learned, so with a
+    shared sender each would follow the commands for the other.
+    """
+    mock_config_entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(mock_config_entry.entry_id)
+
+    for device_id in ("DE:AD:BE:01", "DE:AD:BE:02"):
+        result = await _add_relay(hass, mock_config_entry, device_id)
+        assert result["type"] is FlowResultType.CREATE_ENTRY
+        assert result["unique_id"] == device_id
+
+    assert _sender_slot(mock_config_entry, "DE:AD:BE:01") == "126"
+    assert _sender_slot(mock_config_entry, "DE:AD:BE:02") == "125"
+    assert mock_gateway.add_device.call_args.kwargs == {
+        "sender": BaseAddress("FF:80:00:7D")
+    }
+    assert mock_config_entry.data[CONF_LOWEST_SENDER_SLOT] == 125
+
+
+@pytest.mark.usefixtures("mock_gateway")
+async def test_sender_of_a_removed_relay_is_not_given_to_the_next(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry
+) -> None:
+    """Test that a new relay does not learn the sender of a removed one.
+
+    The removed relay may still be installed, and would be switched with the new one.
+    """
+    mock_config_entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(mock_config_entry.entry_id)
+    await _add_relay(hass, mock_config_entry, "DE:AD:BE:01")
+
+    (subentry_id,) = mock_config_entry.subentries
+    hass.config_entries.async_remove_subentry(mock_config_entry, subentry_id)
+    await hass.async_block_till_done()
+    result = await _add_relay(hass, mock_config_entry, "DE:AD:BE:02")
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["unique_id"] == "DE:AD:BE:02"
+    assert _sender_slot(mock_config_entry, "DE:AD:BE:02") == "125"
+
+
+def _entry_with_relay(sender_slot: str, **data: Any) -> MockConfigEntry:
+    """Return a config entry with a stored relay that was taught in."""
+    return MockConfigEntry(
+        domain=DOMAIN,
+        data={CONF_DEVICE: "/dev/ttyUSB0", **data},
+        subentries_data=[
+            ConfigSubentryData(
+                data={
+                    CONF_ID: "DE:AD:BE:01",
+                    CONF_DEVICE_TYPE_ID: RELAY,
+                    CONF_SENDER_SLOT: sender_slot,
+                },
+                subentry_type=SUBENTRY_TYPE_DEVICE,
+                title="Existing",
+                unique_id="DE:AD:BE:01",
+            )
+        ],
+    )
+
+
+@pytest.mark.usefixtures("mock_gateway")
+async def test_senders_are_given_out_again_when_all_were_used(
+    hass: HomeAssistant,
+) -> None:
+    """Test that a relay gets the highest free sender once the last one was used."""
+    config_entry = _entry_with_relay("1", **{CONF_LOWEST_SENDER_SLOT: 1})
+    result = await _start_add_device_flow(hass, config_entry, "switch")
+    result = await _choose_switch(hass, result["flow_id"])
+
+    result = await _teach_in(hass, result["flow_id"])
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["unique_id"] == "DE:AD:BE:EF"
+    assert _sender_slot(config_entry, "DE:AD:BE:EF") == "126"
+    assert config_entry.data[CONF_LOWEST_SENDER_SLOT] == 1
+
+
+async def test_add_relay_without_a_free_sender(
+    hass: HomeAssistant, mock_gateway: Mock
+) -> None:
+    """Test that no relay is taught in from a sender another relay has learned."""
+    # leave the address of the dongle, its base ID and one address after it
+    for sender in list(mock_gateway.sender_slots)[3:]:
+        del mock_gateway.sender_slots[sender]
+    config_entry = _entry_with_relay("1")
+    result = await _start_add_device_flow(hass, config_entry, "switch")
+    result = await _choose_switch(hass, result["flow_id"])
+
+    result = await _teach_in(hass, result["flow_id"])
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "teach_in"
+    assert result["errors"] == {"base": "no_free_sender_slot"}
+    assert len(config_entry.subentries) == 1
+    assert mock_gateway.device_spec(EURID("DE:AD:BE:EF")) is None
+    mock_gateway.send_command.assert_not_called()
+
+    # removing the other relay frees its sender
+    (subentry_id,) = config_entry.subentries
+    hass.config_entries.async_remove_subentry(config_entry, subentry_id)
+    await hass.async_block_till_done()
+    result = await _teach_in(hass, result["flow_id"])
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert _sender_slot(config_entry, "DE:AD:BE:EF") == "1"
+
+
+async def test_add_relay_while_the_dongle_is_not_connected(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry, mock_gateway: Mock
+) -> None:
+    """Test that the teach-in waits until the dongle is connected again."""
+    result = await _start_add_device_flow(hass, mock_config_entry, "switch")
+    result = await _choose_switch(hass, result["flow_id"])
+    mock_gateway.is_connected = False
+
+    result = await _teach_in(hass, result["flow_id"])
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "teach_in"
+    assert result["errors"] == {"base": "not_connected"}
+    assert not mock_config_entry.subentries
+    mock_gateway.add_device.assert_not_called()
+    mock_gateway.send_command.assert_not_called()
+
+    mock_gateway.is_connected = True
+    result = await _teach_in(hass, result["flow_id"])
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert _sender_slot(mock_config_entry, "DE:AD:BE:EF") == "126"
+
+
+@pytest.mark.parametrize(
+    "failure",
+    [
+        pytest.param({"side_effect": ConnectionError("no dongle")}, id="not_connected"),
+        pytest.param({"side_effect": ValueError("no sender")}, id="cannot_be_sent"),
+        pytest.param({"return_value": SendResult(None, 500.0)}, id="no_answer"),
+        pytest.param(
+            {
+                "return_value": SendResult(
+                    ResponseTelegram(return_code=ResponseCode.ERROR), 1.0
+                )
+            },
+            id="refused_by_the_dongle",
+        ),
+    ],
+)
+async def test_add_relay_when_the_learn_telegram_is_not_sent(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_gateway: Mock,
+    failure: dict[str, Any],
+) -> None:
+    """Test that a failed teach-in leaves nothing behind and can be repeated."""
+    result = await _start_add_device_flow(hass, mock_config_entry, "switch")
+    result = await _choose_switch(hass, result["flow_id"])
+    mock_gateway.send_command.configure_mock(**failure)
+
+    result = await _teach_in(hass, result["flow_id"])
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "teach_in"
+    assert result["errors"] == {"base": "teach_in_failed"}
+    assert not mock_config_entry.subentries
+    assert CONF_LOWEST_SENDER_SLOT not in mock_config_entry.data
+    # the gateway does not keep a device that is not stored
+    assert mock_gateway.device_spec(EURID("DE:AD:BE:EF")) is None
+
+    mock_gateway.send_command.configure_mock(
+        side_effect=None, return_value=SendResult(ResponseTelegram(), 1.0)
+    )
+    result = await _teach_in(hass, result["flow_id"])
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert _sender_slot(mock_config_entry, "DE:AD:BE:EF") == "126"
+
+
+@pytest.mark.usefixtures("mock_gateway")
+async def test_sender_of_a_yaml_light_is_not_given_to_a_relay(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry
+) -> None:
+    """Test that a relay does not learn the sender a dimmer has learned.
+
+    A light configured in YAML sends from an address the user chose.
+    """
+    mock_config_entry.add_to_hass(hass)
+    assert await async_setup_component(
+        hass,
+        LIGHT_DOMAIN,
+        {
+            LIGHT_DOMAIN: [
+                {
+                    "platform": DOMAIN,
+                    "id": [0xFF, 0xAA, 0x00, 0x01],
+                    "sender_id": [0xFF, 0x80, 0x00, 0x7E],
+                    "name": "Dimmer",
+                }
+            ]
+        },
+    )
+    await hass.async_block_till_done()
+
+    result = await _add_relay(hass, mock_config_entry, "DE:AD:BE:EF")
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["unique_id"] == "DE:AD:BE:EF"
+    assert _sender_slot(mock_config_entry, "DE:AD:BE:EF") == "125"
+
+
+async def test_last_sender_of_the_dongle_is_not_given_out(
+    hass: HomeAssistant, mock_gateway: Mock
+) -> None:
+    """Test that no relay learns the last address of the base ID range.
+
+    A dongle with the highest base ID does not have that address, so a relay
+    that learned it could not be switched after the dongle was replaced.
+    """
+    config_entry = _entry_with_relay("1", **{CONF_LOWEST_SENDER_SLOT: 1})
+    result = await _start_add_device_flow(hass, config_entry, "switch")
+    result = await _choose_switch(hass, result["flow_id"])
+    for offset in range(2, 127):
+        mock_gateway.sender_slots[BaseAddress(0xFF800000 + offset)].append(
+            EURID("DE:AD:00:01")
+        )
+
+    result = await _teach_in(hass, result["flow_id"])
+
+    assert not mock_gateway.sender_slots[BaseAddress("FF:80:00:7F")]
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": "no_free_sender_slot"}
+
+    mock_gateway.sender_slots[BaseAddress("FF:80:00:02")].clear()
+    result = await _teach_in(hass, result["flow_id"])
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert _sender_slot(config_entry, "DE:AD:BE:EF") == "2"
+
+
+async def test_relays_taught_in_at_the_same_time_get_a_sender_each(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry, mock_gateway: Mock
+) -> None:
+    """Test that a sender is taken as soon as a relay is taught in from it."""
+
+    async def send_slowly(*args: Any) -> SendResult:
+        await asyncio.sleep(0)
+        return SendResult(ResponseTelegram(), 1.0)
+
+    mock_gateway.send_command.side_effect = send_slowly
+    first = await _start_add_device_flow(hass, mock_config_entry, "switch")
+    first = await _choose_switch(hass, first["flow_id"], device_id="DE:AD:BE:01")
+    second = await _open_add_device_form(hass, mock_config_entry, "switch")
+    second = await _choose_switch(hass, second["flow_id"], device_id="DE:AD:BE:02")
+
+    results = await asyncio.gather(
+        _teach_in(hass, first["flow_id"]), _teach_in(hass, second["flow_id"])
+    )
+
+    assert [result["type"] for result in results] == [FlowResultType.CREATE_ENTRY] * 2
+    assert _sender_slot(mock_config_entry, "DE:AD:BE:01") == "126"
+    assert _sender_slot(mock_config_entry, "DE:AD:BE:02") == "125"
+
+
+async def test_add_relay_that_is_being_taught_in_already(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry, mock_gateway: Mock
+) -> None:
+    """Test that a relay which another dialog teaches in is left to that dialog."""
+    result = await _start_add_device_flow(hass, mock_config_entry, "switch")
+    result = await _choose_switch(hass, result["flow_id"])
+    mock_gateway.add_device(
+        EURID("DE:AD:BE:EF"), DEVICE_TYPES[RELAY], BaseAddress("FF:80:00:01")
+    )
+
+    result = await _teach_in(hass, result["flow_id"])
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured_device"
+    assert not mock_config_entry.subentries
+    mock_gateway.send_command.assert_not_called()
+    mock_gateway.remove_device.assert_not_called()
+
+
+async def test_add_relay_after_the_gateway_was_unloaded(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry, mock_gateway: Mock
+) -> None:
+    """Test that nothing is taught in while the gateway is not set up."""
+    result = await _start_add_device_flow(hass, mock_config_entry, "switch")
+    result = await _choose_switch(hass, result["flow_id"])
+    await hass.config_entries.async_unload(mock_config_entry.entry_id)
+    mock_gateway.add_device.reset_mock()
+
+    result = await _teach_in(hass, result["flow_id"])
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "teach_in"
+    assert result["errors"] == {"base": "not_connected"}
+    assert not mock_config_entry.subentries
+    mock_gateway.add_device.assert_not_called()
+    mock_gateway.send_command.assert_not_called()
+
+    await hass.config_entries.async_setup(mock_config_entry.entry_id)
+    await hass.async_block_till_done()
+    result = await _teach_in(hass, result["flow_id"])
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert _sender_slot(mock_config_entry, "DE:AD:BE:EF") == "126"
+
+
+@pytest.mark.usefixtures("mock_gateway")
+async def test_add_switch_with_the_id_of_another_device(hass: HomeAssistant) -> None:
+    """Test that a switch cannot take the ID of another device."""
+    config_entry = _entry_with_relay("1")
+    result = await _start_add_device_flow(hass, config_entry, "switch")
+
+    result = await _choose_switch(hass, result["flow_id"], device_id="DE:AD:BE:01")
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "switch"
+    assert result["errors"] == {CONF_ID: "already_configured_device"}
+    assert len(config_entry.subentries) == 1
+
+    result = await _choose_switch(hass, result["flow_id"], device_id="DE:AD:BE:02")
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "teach_in"
+
+    result = await _teach_in(hass, result["flow_id"])
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert len(config_entry.subentries) == 2
+
+
+async def test_add_relay_with_an_id_that_was_taken_meanwhile(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry, mock_gateway: Mock
+) -> None:
+    """Test that the teach-in is not sent for an ID another device got meanwhile."""
+    result = await _start_add_device_flow(hass, mock_config_entry, "switch")
+    result = await _choose_switch(hass, result["flow_id"])
+    hass.config_entries.async_add_subentry(
+        mock_config_entry,
+        ConfigSubentry(
+            data=MappingProxyType(
+                {CONF_ID: "DE:AD:BE:EF", CONF_DEVICE_TYPE_ID: "ELTAKO/FWS81"}
+            ),
+            subentry_type=SUBENTRY_TYPE_DEVICE,
+            title="Water sensor",
+            unique_id="DE:AD:BE:EF",
+        ),
+    )
+    await hass.async_block_till_done()
+
+    result = await _teach_in(hass, result["flow_id"])
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured_device"
+    assert len(mock_config_entry.subentries) == 1
+    mock_gateway.send_command.assert_not_called()
+
+
+async def test_add_switch_that_is_addressed(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry, mock_gateway: Mock
+) -> None:
+    """Test that an actuator which is addressed by its ID is stored without teach-in.
+
+    It is sent to from the address of the dongle, as the YAML switches are.
+    """
+    result = await _start_add_device_flow(hass, mock_config_entry, "switch")
+
+    result = await _choose_switch(hass, result["flow_id"], "NODON/SIN-2-2-01")
+    await hass.async_block_till_done()
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    (subentry,) = mock_config_entry.subentries.values()
+    assert subentry.title == "NodOn SIN-2-2-01 DE:AD:BE:EF"
+    assert subentry.unique_id == "DE:AD:BE:EF"
+    assert subentry.data == {
+        CONF_ID: "DE:AD:BE:EF",
+        CONF_DEVICE_TYPE_ID: "NODON/SIN-2-2-01",
+        CONF_SENDER_SLOT: "eurid",
+    }
+    assert CONF_LOWEST_SENDER_SLOT not in mock_config_entry.data
+    mock_gateway.add_device.assert_called_once_with(
+        EURID("DE:AD:BE:EF"), DEVICE_TYPES["NODON/SIN-2-2-01"], sender=GATEWAY_EURID
+    )
+    mock_gateway.send_command.assert_not_called()
+    assert sorted(hass.states.async_entity_ids(SWITCH_DOMAIN)) == [
+        "switch.nodon_sin_2_2_01_de_ad_be_ef_channel_1",
+        "switch.nodon_sin_2_2_01_de_ad_be_ef_channel_2",
+    ]
+
+
+@pytest.mark.usefixtures("mock_gateway")
+async def test_switch_form_of_an_esp2_dongle(hass: HomeAssistant) -> None:
+    """Test that an ESP2 dongle only offers what it can send to.
+
+    It can neither address a telegram to a device nor send a telegram of
+    variable length, which the actuators of the profile D2-01 need.
+    """
+    config_entry = MockConfigEntry(
+        domain=DOMAIN, data={CONF_DEVICE: "/dev/ttyUSB0", CONF_PROTOCOL: "esp2"}
+    )
+    result = await _start_add_device_flow(hass, config_entry, "switch")
+
+    selector = result["data_schema"].schema[CONF_DEVICE_TYPE_ID]
+    offered = [option["value"] for option in selector.config["options"]]
+    assert RELAY in offered
+    assert not [
+        device_type_id
+        for device_type_id in offered
+        if EEP_SPECIFICATIONS[DEVICE_TYPES[device_type_id].eep].uses_addressed_sending
+    ]
+
+    with pytest.raises(InvalidData):
+        await _choose_switch(hass, result["flow_id"], "NODON/SIN-2-1-01")
+
+    assert not config_entry.subentries
+
+
+@pytest.mark.parametrize(
+    "device_type_id",
+    [
+        pytest.param("EEP/A5-38-08", id="light_and_cover_in_one_profile"),
+        pytest.param("ELTAKO/FUD61NPN", id="dimmer"),
+        pytest.param("ELTAKO/FSB61NP", id="cover"),
+        pytest.param("EEP/D2-05-00", id="addressed_cover"),
+        pytest.param("EEP/D2-20-02", id="fan"),
+        pytest.param("ELTAKO/FWS81", id="water_sensor"),
+        pytest.param("EEP/A5-02-05", id="sensor"),
+        pytest.param(DEVICE_TYPE_ROCKER_SWITCH, id="rocker_switch"),
+        # offered through its products, such as the FSR61NP
+        pytest.param("ELTAKO/A5-38-08/FSR", id="manufacturer_variant_with_products"),
+    ],
+)
+@pytest.mark.usefixtures("mock_gateway")
+async def test_switch_form_offers_switches_only(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry, device_type_id: str
+) -> None:
+    """Test that a device which is no switching actuator cannot be chosen."""
+    assert device_type_id in DEVICE_TYPES
+    result = await _start_add_device_flow(hass, mock_config_entry, "switch")
+
+    with pytest.raises(InvalidData):
+        await _choose_switch(hass, result["flow_id"], device_type_id)
+
+    assert not mock_config_entry.subentries
+
+
+@pytest.mark.usefixtures("mock_gateway")
+async def test_switch_form_device_types(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    snapshot: SnapshotAssertion,
+) -> None:
+    """Test which device types of the library's catalog can be added as a switch.
+
+    The list is calculated from the catalog, so a new version of the library can
+    change it.
+    """
+    result = await _start_add_device_flow(hass, mock_config_entry, "switch")
 
     selector = result["data_schema"].schema[CONF_DEVICE_TYPE_ID]
     assert selector.config["options"] == snapshot

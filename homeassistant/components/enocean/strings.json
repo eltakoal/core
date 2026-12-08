@@ -33,10 +33,17 @@
   },
   "config_subentries": {
     "device": {
+      "abort": {
+        "already_configured": "[%key:common::config_flow::abort::already_configured_device%]",
+        "already_configured_device": "[%key:common::config_flow::abort::already_configured_device%]"
+      },
       "entry_type": "Device",
       "error": {
         "already_configured_device": "[%key:common::config_flow::abort::already_configured_device%]",
-        "invalid_device_id": "This is not an EnOcean device ID. Enter four bytes separated by colons, for example FE:DC:BA:98."
+        "invalid_device_id": "This is not an EnOcean device ID. Enter four bytes separated by colons, for example FE:DC:BA:98.",
+        "no_free_sender_slot": "All senders of the dongle are used by other devices. Remove a device that was taught in to free one.",
+        "not_connected": "The EnOcean dongle is not connected.",
+        "teach_in_failed": "The learn telegram could not be sent. Check the dongle and try again."
       },
       "initiate_flow": {
         "user": "Add device"
@@ -66,10 +73,27 @@
           "description": "Add a device that reports values, such as a temperature sensor, an electricity meter or a window handle. It gets a sensor for each value.",
           "title": "Add a sensor"
         },
+        "switch": {
+          "data": {
+            "device_type_id": "[%key:component::enocean::config_subentries::device::step::sensor::data::device_type_id%]",
+            "id": "[%key:component::enocean::config_subentries::device::step::rocker_switch::data::id%]"
+          },
+          "data_description": {
+            "device_type_id": "The model of the actuator, or its EnOcean Equipment Profile (EEP), which its manual gives.",
+            "id": "The EnOcean ID of the actuator, for example FE:DC:BA:98. The actuator reports its state from this ID."
+          },
+          "description": "Add an actuator that switches, such as a relay. It gets a switch for each of its outputs. An output that can also be dimmed is switched fully on or off.",
+          "title": "Add a switch"
+        },
+        "teach_in": {
+          "description": "Set the actuator to its learn mode, as its manual describes, then select **Submit**. Home Assistant sends a learn telegram from a sender that only this actuator gets. After that, the actuator follows the commands of Home Assistant.",
+          "title": "Teach in the actuator"
+        },
         "user": {
           "menu_options": {
             "rocker_switch": "Rocker switch",
             "sensor": "Sensor",
+            "switch": "Switch",
             "water_sensor": "Water sensor"
           },
           "title": "Add an EnOcean device"
@@ -99,6 +123,16 @@
           "tilted": "Tilted"
         }
       }
+    },
+    "switch": {
+      "channel": {
+        "name": "Channel {channel}"
+      }
+    }
+  },
+  "exceptions": {
+    "command_not_sent": {
+      "message": "The EnOcean dongle did not send the command."
     }
   },
   "issues": {

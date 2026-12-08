@@ -2,7 +2,7 @@
 
 import logging
 
-from enocean_async import Observable
+from enocean_async import Instructable, Observable
 
 from homeassistant.components.sensor import (
     SensorDeviceClass,
@@ -16,6 +16,7 @@ from homeassistant.const import (
     UnitOfPower,
     UnitOfTemperature,
 )
+from homeassistant.util.hass_dict import HassKey
 
 DOMAIN = "enocean"
 
@@ -27,6 +28,23 @@ ERROR_INVALID_DEVICE_ID = "invalid_device_id"
 ERROR_INVALID_DONGLE_PATH = "invalid_dongle_path"
 
 CONF_DEVICE_TYPE_ID = "device_type_id"
+# The sender a device is sent to from: SENDER_SLOT_EURID, or the offset of an
+# address in the range of the base ID of the dongle
+CONF_SENDER_SLOT = "sender_slot"
+# In the data of the entry: the lowest sender slot a device was ever taught in from
+CONF_LOWEST_SENDER_SLOT = "lowest_sender_slot"
+
+# The sender slot of the address of the dongle itself, as the library calls it
+SENDER_SLOT_EURID = "eurid"
+# The sender slots devices are taught in from, the highest first: devices that
+# were taught in by other means mostly learned the low ones. The base ID itself,
+# slot 0, is left to them altogether. The last address of the range is left out:
+# a dongle with the highest base ID does not have it.
+TEACH_IN_SENDER_SLOTS = range(1, 127)
+
+# The addresses the lights configured in YAML send from, which their dimmers have
+# learned, until the lights are stored in the config entry
+DATA_YAML_SENDERS: HassKey[set[int]] = HassKey(f"{DOMAIN}_yaml_senders")
 
 SUBENTRY_TYPE_DEVICE = "device"
 
@@ -72,6 +90,20 @@ OBSERVED_SENSORS = {
     ),
 }
 
+# The commands of the library that switch an entity of a device on and off
+SWITCH_ACTIONS = frozenset(
+    {Instructable.CENTRAL_SWITCH, Instructable.SET_SWITCH_OUTPUT}
+)
+# The commands of a device that have no entity: the queries of its state, and the
+# learn telegram, which is sent when the device is added
+ACTIONS_WITHOUT_ENTITY = frozenset(
+    {
+        Instructable.LEARN_TELEGRAM,
+        Instructable.QUERY_ACTUATOR_MEASUREMENT,
+        Instructable.QUERY_ACTUATOR_STATUS,
+    }
+)
+
 SIGNAL_DEVICE_ADDED = "enocean.device_added"
 # Formatted with the ID of the device's subentry
 SIGNAL_DEVICE_UPDATED = "enocean.device_updated_{}"
@@ -82,4 +114,4 @@ SIGNAL_SEND_MESSAGE = "enocean.send_message"
 LOGGER = logging.getLogger(__package__)
 
 # Platforms set up from the config entry. The other platforms still read YAML.
-PLATFORMS = [Platform.BINARY_SENSOR, Platform.SENSOR]
+PLATFORMS = [Platform.BINARY_SENSOR, Platform.SENSOR, Platform.SWITCH]

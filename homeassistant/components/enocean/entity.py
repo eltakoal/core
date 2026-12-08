@@ -8,6 +8,7 @@ from enocean_async import (
     DeviceAddress,
     DeviceType,
     Gateway,
+    Instruction,
     Observable,
     Observation,
     SenderAddress,
@@ -15,8 +16,10 @@ from enocean_async import (
 from enocean_async.address import Address
 from enocean_async.protocol.erp1.telegram import ERP1Telegram
 from enocean_async.protocol.esp3.packet import ESP3Packet, ESP3PacketType
+from enocean_async.protocol.esp3.response import ResponseCode
 
 from homeassistant.core import callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_connect, dispatcher_send
 from homeassistant.helpers.entity import Entity
@@ -24,6 +27,7 @@ from homeassistant.helpers.entity import Entity
 from .const import (
     DOMAIN,
     LOGGER,
+    SENDER_SLOT_EURID,
     SIGNAL_OBSERVATION,
     SIGNAL_RECEIVE_MESSAGE,
     SIGNAL_SEND_MESSAGE,
@@ -41,6 +45,37 @@ def device_address(device_id: str | list[int]) -> DeviceAddress:
     if address.is_base_address:
         return BaseAddress(int(address))
     raise ValueError(f"{address} is not the address of a device")
+
+
+def sender_slots(gateway: Gateway) -> dict[str, SenderAddress]:
+    """Return the addresses the dongle can send from, by the name of their slot.
+
+    A slot is the offset of an address in the range of the base ID of the dongle,
+    or SENDER_SLOT_EURID for the address of the dongle itself.
+    """
+    base_id = gateway.base_id
+    return {
+        (
+            str(int(sender) - int(base_id))
+            if isinstance(sender, BaseAddress) and base_id is not None
+            else SENDER_SLOT_EURID
+        ): sender
+        for sender in gateway.sender_slots
+    }
+
+
+async def async_send_command(
+    gateway: Gateway, address: DeviceAddress, command: Instruction
+) -> bool:
+    """Send a command to a device; return whether the dongle took it."""
+    try:
+        result = await gateway.send_command(address, command)
+    except (ConnectionError, ValueError) as err:
+        LOGGER.debug("Could not send %s to %s: %s", command.action, address, err)
+        return False
+    return (
+        result.response is not None and result.response.return_code is ResponseCode.OK
+    )
 
 
 def combine_hex(dev_id: list[int]) -> int:
@@ -171,3 +206,10 @@ class EnOceanObservedEntity(Entity):
 
     def _update_from_observation(self, observation: Observation) -> None:
         """Update the state from an observation of this entity."""
+
+    async def _async_send_command(self, command: Instruction) -> None:
+        """Send a command to the device; raise if the dongle did not take it."""
+        if not await async_send_command(self._gateway, self._address, command):
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="command_not_sent"
+            )

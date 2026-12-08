@@ -7,7 +7,10 @@ from typing import Any, override
 from enocean_async import (
     DEVICE_TYPES,
     EEP_SPECIFICATIONS,
+    DeviceAddress,
     DeviceType,
+    Gateway,
+    LearnTelegram,
     SerialProtocol,
     detect_serial_protocol,
 )
@@ -20,13 +23,14 @@ from homeassistant.components.usb import (
     usb_unique_id_from_service_info,
 )
 from homeassistant.config_entries import (
+    ConfigEntryState,
     ConfigFlow,
     ConfigFlowResult,
     ConfigSubentryFlow,
     SubentryFlowResult,
 )
 from homeassistant.const import CONF_DEVICE, CONF_DEVICE_CLASS, CONF_ID
-from homeassistant.core import callback
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.selector import (
     SelectOptionDict,
@@ -38,8 +42,12 @@ from homeassistant.helpers.service_info.usb import UsbServiceInfo
 
 from . import EnOceanConfigEntry
 from .const import (
+    ACTIONS_WITHOUT_ENTITY,
     CONF_DEVICE_TYPE_ID,
+    CONF_LOWEST_SENDER_SLOT,
     CONF_PROTOCOL,
+    CONF_SENDER_SLOT,
+    DATA_YAML_SENDERS,
     DEVICE_TYPE_ROCKER_SWITCH,
     DOMAIN,
     ERROR_INVALID_DEVICE_ID,
@@ -47,10 +55,13 @@ from .const import (
     LOGGER,
     MANUFACTURER,
     OBSERVED_SENSORS,
+    SENDER_SLOT_EURID,
     SUBENTRY_TYPE_DEVICE,
+    SWITCH_ACTIONS,
+    TEACH_IN_SENDER_SLOTS,
     WATER_SENSOR_DEVICE_TYPES,
 )
-from .entity import device_address
+from .entity import async_send_command, device_address, sender_slots
 
 # Room operating panels (A5-10-01 to A5-10-14) can be added as sensors for their
 # temperature and humidity, which the YAML sensors read from them. Their other
@@ -148,6 +159,66 @@ def _is_sensor(device_type: DeviceType) -> bool:
     )
 
 
+def _is_switch(device_type: DeviceType) -> bool:
+    """Return whether a device is an actuator whose outputs are switched on and off.
+
+    An output that can also be dimmed is switched fully on or off, as the YAML
+    switches do. A device with other commands, such as those of a light or a
+    cover, has no entities for them.
+    """
+    commands = [
+        entity.actions
+        for entity in EEP_SPECIFICATIONS[device_type.eep].entities
+        if entity.actions
+    ]
+    return any(actions <= SWITCH_ACTIONS for actions in commands) and all(
+        actions <= SWITCH_ACTIONS or actions <= ACTIONS_WITHOUT_ENTITY
+        for actions in commands
+    )
+
+
+def _is_addressed(device_type: DeviceType) -> bool:
+    """Return whether the telegrams for a device are addressed to its ID.
+
+    Such a device is sent to from the address of the dongle. The other actuators
+    react to a sender they have learned, so each of them is taught one of its own.
+    """
+    return EEP_SPECIFICATIONS[device_type.eep].uses_addressed_sending
+
+
+def _next_sender_slot(
+    hass: HomeAssistant, config_entry: EnOceanConfigEntry, gateway: Gateway
+) -> int | None:
+    """Return the sender slot for the next device that is taught in, if one is free.
+
+    The slots are given out from the highest down. The slot of a removed device
+    is only given out again when every slot was used, because that device may
+    still be installed and react to its sender. A slot is not free while the
+    gateway teaches a device in from it, or if a light configured in YAML sends
+    from it.
+    """
+    stored = {
+        subentry.data.get(CONF_SENDER_SLOT)
+        for subentry in config_entry.subentries.values()
+    }
+    in_use = gateway.sender_slots
+    yaml_senders = hass.data.get(DATA_YAML_SENDERS, set())
+    free = sorted(
+        (
+            int(slot)
+            for slot, sender in sender_slots(gateway).items()
+            if slot.isdecimal()
+            and int(slot) in TEACH_IN_SENDER_SLOTS
+            and slot not in stored
+            and not in_use[sender]
+            and int(sender) not in yaml_senders
+        ),
+        reverse=True,
+    )
+    lowest = config_entry.data.get(CONF_LOWEST_SENDER_SLOT, TEACH_IN_SENDER_SLOTS.stop)
+    return next((slot for slot in free if slot < lowest), free[0] if free else None)
+
+
 def _device_schema(
     device_type_ids: list[str], mode: SelectSelectorMode, *, sort: bool
 ) -> probatio.Schema:
@@ -190,6 +261,27 @@ SENSOR_SCHEMA = _device_schema(
             )
         )
     ),
+    SelectSelectorMode.DROPDOWN,
+    sort=False,
+)
+SWITCH_DEVICE_TYPES = _products_first(
+    [
+        device_type_id
+        for device_type_id, device_type in DEVICE_TYPES.items()
+        if _is_switch(device_type) and _is_offered(device_type)
+    ]
+)
+SWITCH_SCHEMA = _device_schema(
+    SWITCH_DEVICE_TYPES, SelectSelectorMode.DROPDOWN, sort=False
+)
+# An ESP2 dongle can neither address a telegram to a device nor send a telegram of
+# variable length, which the addressed actuators need
+ESP2_SWITCH_SCHEMA = _device_schema(
+    [
+        device_type_id
+        for device_type_id in SWITCH_DEVICE_TYPES
+        if not _is_addressed(DEVICE_TYPES[device_type_id])
+    ],
     SelectSelectorMode.DROPDOWN,
     sort=False,
 )
@@ -374,12 +466,18 @@ class EnOceanFlowHandler(ConfigFlow, domain=DOMAIN):
 class EnOceanDeviceSubentryFlowHandler(ConfigSubentryFlow):
     """Handle adding an EnOcean device to a gateway."""
 
+    def __init__(self) -> None:
+        """Initialize the flow."""
+        # The device that is stored once it was taught in
+        self._device: dict[str, str] = {}
+
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> SubentryFlowResult:
         """Let the user choose the kind of device to add."""
         return self.async_show_menu(
-            step_id="user", menu_options=["rocker_switch", "sensor", "water_sensor"]
+            step_id="user",
+            menu_options=["rocker_switch", "sensor", "switch", "water_sensor"],
         )
 
     def _is_configured(self, address: str) -> bool:
@@ -435,6 +533,99 @@ class EnOceanDeviceSubentryFlowHandler(ConfigSubentryFlow):
         """Add a water sensor."""
         return await self._async_step_library_device(
             "water_sensor", WATER_SENSOR_SCHEMA, user_input
+        )
+
+    async def async_step_switch(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        """Add an actuator that switches, such as a relay."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            try:
+                address = str(device_address(user_input[CONF_ID]))
+            except ValueError:
+                errors[CONF_ID] = ERROR_INVALID_DEVICE_ID
+            else:
+                if self._is_configured(address):
+                    errors[CONF_ID] = "already_configured_device"
+                else:
+                    device_type_id = user_input[CONF_DEVICE_TYPE_ID]
+                    self._device = {
+                        CONF_ID: address,
+                        CONF_DEVICE_TYPE_ID: device_type_id,
+                    }
+                    if _is_addressed(DEVICE_TYPES[device_type_id]):
+                        return self._async_create_device(SENDER_SLOT_EURID)
+                    return await self.async_step_teach_in()
+
+        protocol = self._get_entry().data.get(CONF_PROTOCOL, SerialProtocol.ESP3)
+        return self.async_show_form(
+            step_id="switch",
+            data_schema=self.add_suggested_values_to_schema(
+                ESP2_SWITCH_SCHEMA
+                if protocol == SerialProtocol.ESP2
+                else SWITCH_SCHEMA,
+                user_input,
+            ),
+            errors=errors,
+        )
+
+    async def async_step_teach_in(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        """Teach the actuator a sender of its own, which it is then switched from."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            if self._is_configured(self._device[CONF_ID]):
+                return self.async_abort(reason="already_configured_device")
+            entry = self._get_entry()
+            address = device_address(self._device[CONF_ID])
+            if (
+                entry.state is not ConfigEntryState.LOADED
+                or not (gateway := entry.runtime_data).is_connected
+            ):
+                errors["base"] = "not_connected"
+            elif gateway.device_spec(address) is not None:
+                # it is being taught in from another dialog
+                return self.async_abort(reason="already_configured_device")
+            elif (slot := _next_sender_slot(self.hass, entry, gateway)) is None:
+                errors["base"] = "no_free_sender_slot"
+            elif await self._async_teach_in(gateway, address, str(slot)):
+                return self._async_create_device(str(slot))
+            else:
+                errors["base"] = "teach_in_failed"
+
+        return self.async_show_form(step_id="teach_in", errors=errors)
+
+    async def _async_teach_in(
+        self, gateway: Gateway, address: DeviceAddress, slot: str
+    ) -> bool:
+        """Send the learn telegram of the device from a sender slot.
+
+        The gateway only sends to a device it knows, and a slot is taken once a
+        device has it. If the telegram is sent, the gateway keeps the device,
+        which is stored next; if not, it forgets it again.
+        """
+        gateway.add_device(
+            address,
+            DEVICE_TYPES[self._device[CONF_DEVICE_TYPE_ID]],
+            sender=sender_slots(gateway)[slot],
+        )
+        if await async_send_command(gateway, address, LearnTelegram()):
+            return True
+        if gateway.device_spec(address) is not None:
+            gateway.remove_device(address)
+        return False
+
+    @callback
+    def _async_create_device(self, sender_slot: str) -> SubentryFlowResult:
+        """Store the actuator with the sender it is sent to from."""
+        address = self._device[CONF_ID]
+        name = _device_type_name(DEVICE_TYPES[self._device[CONF_DEVICE_TYPE_ID]])
+        return self.async_create_entry(
+            title=f"{name} {address}",
+            data={**self._device, CONF_SENDER_SLOT: sender_slot},
+            unique_id=address,
         )
 
     async def _async_step_library_device(

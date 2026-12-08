@@ -21,7 +21,7 @@ BREAKS_IN_HA_VERSION = "2027.6.0"
 
 # Platforms whose entities are stored with their device one by one, under the
 # name of the platform
-ENTITY_PLATFORMS = [Platform.SENSOR]
+ENTITY_PLATFORMS = [Platform.SENSOR, Platform.SWITCH]
 
 
 @callback

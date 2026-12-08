@@ -247,3 +247,147 @@
     }),
   ])
 # ---
+# name: test_switch_form_device_types
+  list([
+    dict({
+      'label': 'Eltako FL62 – Wireless light actuator, 1 NO contact 10A',
+      'value': 'ELTAKO/FL62',
+    }),
+    dict({
+      'label': 'Eltako FL62NP – Wireless light actuator, 1 NO contact 10A',
+      'value': 'ELTAKO/FL62NP',
+    }),
+    dict({
+      'label': 'Eltako FLC61NP – Wireless actuator light controller',
+      'value': 'ELTAKO/FLC61NP',
+    }),
+    dict({
+      'label': 'Eltako FR62 – Wireless relay actuator, 1 contact 10A',
+      'value': 'ELTAKO/FR62',
+    }),
+    dict({
+      'label': 'Eltako FR62NP – Wireless relay actuator, 1 NO/NC contact 10A',
+      'value': 'ELTAKO/FR62NP',
+    }),
+    dict({
+      'label': 'Eltako FSR61 – Wireless actuator impulse switch with integrated relay function',
+      'value': 'ELTAKO/FSR61',
+    }),
+    dict({
+      'label': 'Eltako FSR61/8 – Wireless actuator impulse switch with integrated relay function',
+      'value': 'ELTAKO/FSR61-8',
+    }),
+    dict({
+      'label': 'Eltako FSR61LN – Wireless actuator impulse switch with integrated relay function',
+      'value': 'ELTAKO/FSR61LN',
+    }),
+    dict({
+      'label': 'Eltako FSR61NP – Wireless actuator impulse switch with integrated relay function',
+      'value': 'ELTAKO/FSR61NP',
+    }),
+    dict({
+      'label': 'NodOn SIN-2-1-01 – Single channel relay switch',
+      'value': 'NODON/SIN-2-1-01',
+    }),
+    dict({
+      'label': 'NodOn SIN-2-2-01 – Dual channel relay switch',
+      'value': 'NODON/SIN-2-2-01',
+    }),
+    dict({
+      'label': 'Permundo GmbH PSC234 – Wireless switch with power monitor',
+      'value': 'PERMUNDO/PSC234',
+    }),
+    dict({
+      'label': 'EEP D2-01-00 – Electronic switches and dimmers with local control – Type 0x00 – 1 channel, switching + dimming',
+      'value': 'EEP/D2-01-00',
+    }),
+    dict({
+      'label': 'EEP D2-01-01 – Electronic switches and dimmers with local control – Type 0x01 – 1 channel, switching',
+      'value': 'EEP/D2-01-01',
+    }),
+    dict({
+      'label': 'EEP D2-01-02 – Electronic switches and dimmers with local control – Type 0x02 – 1 channel, switching + dimming + metering',
+      'value': 'EEP/D2-01-02',
+    }),
+    dict({
+      'label': 'EEP D2-01-03 – Electronic switches and dimmers with local control – Type 0x03 – 1 channel, switching + dimming + metering',
+      'value': 'EEP/D2-01-03',
+    }),
+    dict({
+      'label': 'EEP D2-01-04 – Electronic switches and dimmers with local control – Type 0x04 – 1 channel, switching + dimming (configurable)',
+      'value': 'EEP/D2-01-04',
+    }),
+    dict({
+      'label': 'EEP D2-01-05 – Electronic switches and dimmers with local control – Type 0x05 – 1 channel, switching + dimming (configurable) + metering',
+      'value': 'EEP/D2-01-05',
+    }),
+    dict({
+      'label': 'EEP D2-01-06 – Electronic switches and dimmers with local control – Type 0x06 – 1 channel, switching (no local control)',
+      'value': 'EEP/D2-01-06',
+    }),
+    dict({
+      'label': 'EEP D2-01-07 – Electronic switches and dimmers with local control – Type 0x07 – 1 channel, switching (no local control) + metering',
+      'value': 'EEP/D2-01-07',
+    }),
+    dict({
+      'label': 'EEP D2-01-08 – Electronic switches and dimmers with local control – Type 0x08 – 1 channel, switching + dimming (local control)',
+      'value': 'EEP/D2-01-08',
+    }),
+    dict({
+      'label': 'EEP D2-01-09 – Electronic switches and dimmers with local control – Type 0x09 – 1 channel, switching + dimming + pilot wire',
+      'value': 'EEP/D2-01-09',
+    }),
+    dict({
+      'label': 'EEP D2-01-0A – Electronic switches and dimmers with local control – Type 0x0A – 1 channel, switching (full feature set)',
+      'value': 'EEP/D2-01-0A',
+    }),
+    dict({
+      'label': 'EEP D2-01-0B – Electronic switches and dimmers with local control – Type 0x0B – 1 channel, switching + metering (full feature set)',
+      'value': 'EEP/D2-01-0B',
+    }),
+    dict({
+      'label': 'EEP D2-01-0C – Electronic switches and dimmers with local control – Type 0x0C – 1 channel, heating module with pilot wire + metering',
+      'value': 'EEP/D2-01-0C',
+    }),
+    dict({
+      'label': 'EEP D2-01-0D – Electronic switches and dimmers with local control – Type 0x0D – micro smart plug, 1 channel, no metering',
+      'value': 'EEP/D2-01-0D',
+    }),
+    dict({
+      'label': 'EEP D2-01-0E – Electronic switches and dimmers with local control – Type 0x0E – micro smart plug, 1 channel, with metering',
+      'value': 'EEP/D2-01-0E',
+    }),
+    dict({
+      'label': 'EEP D2-01-0F – Electronic switches and dimmers with local control – Type 0x0F – slot-in module, 1 channel, no metering',
+      'value': 'EEP/D2-01-0F',
+    }),
+    dict({
+      'label': 'EEP D2-01-10 – Electronic switches and dimmers with local control – Type 0x10 – 2 channels, switching',
+      'value': 'EEP/D2-01-10',
+    }),
+    dict({
+      'label': 'EEP D2-01-11 – Electronic switches and dimmers with local control – Type 0x11 – 2 channels, switching',
+      'value': 'EEP/D2-01-11',
+    }),
+    dict({
+      'label': 'EEP D2-01-12 – Electronic switches and dimmers with local control – Type 0x12 – slot-in module, 2 channels, no metering',
+      'value': 'EEP/D2-01-12',
+    }),
+    dict({
+      'label': 'EEP D2-01-13 – Electronic switches and dimmers with local control – Type 0x13 – 4 channels, switching',
+      'value': 'EEP/D2-01-13',
+    }),
+    dict({
+      'label': 'EEP D2-01-14 – Electronic switches and dimmers with local control – Type 0x14 – 8 channels, switching',
+      'value': 'EEP/D2-01-14',
+    }),
+    dict({
+      'label': 'EEP D2-01-15 – Electronic switches and dimmers with local control – Type 0x15 – 4 channels, switching',
+      'value': 'EEP/D2-01-15',
+    }),
+    dict({
+      'label': 'EEP D2-01-16 – Electronic switches and dimmers with local control – Type 0x16 – 2 channels, dimming with configurable limits',
+      'value': 'EEP/D2-01-16',
+    }),
+  ])
+# ---

@@ -2,13 +2,20 @@
 
 from unittest.mock import Mock, patch
 
-from enocean_async import DEVICE_TYPES, EURID, SerialProtocol
+from enocean_async import (
+    DEVICE_TYPES,
+    EURID,
+    BaseAddress,
+    SenderAddress,
+    SerialProtocol,
+)
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
 
 from homeassistant.components.enocean.const import (
     CONF_DEVICE_TYPE_ID,
     CONF_PROTOCOL,
+    CONF_SENDER_SLOT,
     DEVICE_TYPE_ROCKER_SWITCH,
     DOMAIN,
     SUBENTRY_TYPE_DEVICE,
@@ -16,6 +23,8 @@ from homeassistant.components.enocean.const import (
 from homeassistant.config_entries import ConfigEntryState, ConfigSubentryData
 from homeassistant.const import CONF_DEVICE, CONF_ID
 from homeassistant.core import HomeAssistant
+
+from .conftest import GATEWAY_EURID
 
 
 async def test_device_not_connected(
@@ -130,3 +139,82 @@ async def test_devices_decoded_by_the_library_are_given_to_the_gateway(
     mock_gateway.add_device.assert_called_once_with(
         EURID("DE:AD:BE:02"), DEVICE_TYPES["ELTAKO/FWS81"]
     )
+
+
+@pytest.mark.parametrize(
+    ("device_type_id", "sender_slot", "sender"),
+    [
+        pytest.param(
+            "ELTAKO/FSR61NP", "5", BaseAddress("FF:80:00:05"), id="slot_of_the_base_id"
+        ),
+        pytest.param("NODON/SIN-2-1-01", "eurid", GATEWAY_EURID, id="dongle_address"),
+    ],
+)
+async def test_actuators_are_given_to_the_gateway_with_their_sender(
+    hass: HomeAssistant,
+    mock_gateway: Mock,
+    device_type_id: str,
+    sender_slot: str,
+    sender: SenderAddress,
+) -> None:
+    """Test that an actuator is sent to from the sender it was added with."""
+    config_entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={CONF_DEVICE: "/dev/ttyUSB0"},
+        subentries_data=[
+            ConfigSubentryData(
+                data={
+                    CONF_ID: "DE:AD:BE:EF",
+                    CONF_DEVICE_TYPE_ID: device_type_id,
+                    CONF_SENDER_SLOT: sender_slot,
+                },
+                subentry_type=SUBENTRY_TYPE_DEVICE,
+                title="Living Room",
+                unique_id="DE:AD:BE:EF",
+            )
+        ],
+    )
+    config_entry.add_to_hass(hass)
+
+    await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    mock_gateway.add_device.assert_called_once_with(
+        EURID("DE:AD:BE:EF"), DEVICE_TYPES[device_type_id], sender=sender
+    )
+
+
+async def test_actuator_with_a_sender_the_dongle_does_not_have(
+    hass: HomeAssistant, mock_gateway: Mock
+) -> None:
+    """Test that an actuator is still set up after the dongle was replaced.
+
+    A dongle with the base ID FF:FF:FF:80 has one address less to send from.
+    """
+    del mock_gateway.sender_slots[BaseAddress("FF:80:00:7F")]
+    config_entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={CONF_DEVICE: "/dev/ttyUSB0"},
+        subentries_data=[
+            ConfigSubentryData(
+                data={
+                    CONF_ID: "DE:AD:BE:EF",
+                    CONF_DEVICE_TYPE_ID: "ELTAKO/FSR61NP",
+                    CONF_SENDER_SLOT: "127",
+                },
+                subentry_type=SUBENTRY_TYPE_DEVICE,
+                title="Living Room",
+                unique_id="DE:AD:BE:EF",
+            )
+        ],
+    )
+    config_entry.add_to_hass(hass)
+
+    await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert config_entry.state is ConfigEntryState.LOADED
+    mock_gateway.add_device.assert_called_once_with(
+        EURID("DE:AD:BE:EF"), DEVICE_TYPES["ELTAKO/FSR61NP"]
+    )
+    assert hass.states.get("switch.living_room") is not None
