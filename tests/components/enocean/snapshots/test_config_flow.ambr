@@ -2,8 +2,56 @@
 # name: test_sensor_form_device_types
   list([
     dict({
-      'label': 'Eltako FFG7B – Wireless window handle sensor, switched with the magnet to window handle telegrams (F6-10-00), with or without cyclic sending',
+      'label': 'Eltako F4USM61B – Wireless 4-way universal transmitter module, jumper 2 (mode 3): motion detector contacts on E1 and E3, each sent from its own sender ID and added as a device; the brightness is always 0',
+      'value': 'ELTAKO/F4USM61B/A5-08-01',
+    }),
+    dict({
+      'label': 'Eltako F4USM61B – Wireless 4-way universal transmitter module, jumper 3 (mode 4): window/door contacts on E1 and E3, each sent from its own sender ID and added as a device',
+      'value': 'ELTAKO/F4USM61B/D5-00-01',
+    }),
+    dict({
+      'label': 'Eltako FABH130 – Wireless outdoor motion/brightness sensor; reports motion as set on the device (brightness threshold, follow-up time), not the brightness',
+      'value': 'ELTAKO/FABH130',
+    }),
+    dict({
+      'label': 'Eltako FABH65S – Wireless outdoor motion/brightness sensor',
+      'value': 'ELTAKO/FABH65S',
+    }),
+    dict({
+      'label': 'Eltako FAH65S – Wireless outdoor brightness sensor',
+      'value': 'ELTAKO/FAH65S',
+    }),
+    dict({
+      'label': 'Eltako FASWZ-16A – Wireless outdoor socket energy meter; reports consumption and power, not yet its reading of delivered energy (sent as tariff 1)',
+      'value': 'ELTAKO/FASWZ-16A',
+    }),
+    dict({
+      'label': 'Eltako FB55EB – Wireless motion sensor in E-Design55',
+      'value': 'ELTAKO/FB55EB',
+    }),
+    dict({
+      'label': 'Eltako FB65B – Wireless motion sensor',
+      'value': 'ELTAKO/FB65B',
+    }),
+    dict({
+      'label': 'Eltako FBHT55ESB – Wireless motion brightness temperature sensor in E-Design55 with solar cells and battery (protocol A5-08-01 FBH, the factory setting, or A5-08-01 EnOcean); after changing the protocol in its menu, add it again with the matching entry',
+      'value': 'ELTAKO/FBHT55ESB',
+    }),
+    dict({
+      'label': 'Eltako FBHT55ESB – Wireless motion brightness temperature sensor in E-Design55 with solar cells and battery, protocol A5-07-01 TF set in its menu (motion only)',
+      'value': 'ELTAKO/FBHT55ESB/A5-07-01',
+    }),
+    dict({
+      'label': 'Eltako FFG7B – Wireless window handle sensor (factory setting)',
+      'value': 'ELTAKO/FFG7B',
+    }),
+    dict({
+      'label': 'Eltako FFG7B – Wireless window handle sensor, set to window handle telegrams (F6-10-00), with or without cyclic sending: with the magnet, or with the button on devices from production week 14/25',
       'value': 'ELTAKO/FFG7B/F6-10-00',
+    }),
+    dict({
+      'label': 'Eltako FFKB – Wireless window/door contact',
+      'value': 'ELTAKO/FFKB',
     }),
     dict({
       'label': 'Eltako FFT55EB – Wireless humidity temperature sensor in E-Design55 (factory setting)',
@@ -26,6 +74,18 @@
       'value': 'ELTAKO/FFTE',
     }),
     dict({
+      'label': 'Eltako FHD60SB – Wireless brightness twilight sensor indoors and outdoors with solar cells and battery, brightness (FAH mode); its twilight switch (TF mode) is sent at the same time from a second sender ID',
+      'value': 'ELTAKO/FHD60SB',
+    }),
+    dict({
+      'label': 'Eltako FLGTF55E – Wireless air quality+temperature+humidity sensor in E-Design55; temperature and humidity come from a second sender ID (A5-04-02), to be added as a second device',
+      'value': 'ELTAKO/FLGTF55E',
+    }),
+    dict({
+      'label': 'Eltako FLT58 – Wireless air quality desktop sensor + temperature and humidity; temperature and humidity come from a second sender ID (A5-04-02), to be added as a second device',
+      'value': 'ELTAKO/FLT58',
+    }),
+    dict({
       'label': 'Eltako FTFB – Wireless temperature+humidity sensor (factory setting)',
       'value': 'ELTAKO/FTFB',
     }),
@@ -38,16 +98,40 @@
       'value': 'ELTAKO/FTFSB',
     }),
     dict({
-      'label': 'Eltako FTFSB – Wireless temperature+humidity sensor with solar cell and battery, slide switch set to A5-04-03',
+      'label': 'Eltako FTFSB – Wireless temperature+humidity sensor with solar cell and battery, set to A5-04-03 with the slide switch, or in the menu on devices from production week 14/25',
       'value': 'ELTAKO/FTFSB/A5-04-03',
+    }),
+    dict({
+      'label': 'Eltako FTK – Wireless window/door contact with solar cell',
+      'value': 'ELTAKO/FTK',
+    }),
+    dict({
+      'label': 'Eltako FTKB – Wireless window/door contact with solar cell and battery',
+      'value': 'ELTAKO/FTKB',
     }),
     dict({
       'label': 'Eltako FTKE – Wireless window/door contact with energy generator',
       'value': 'ELTAKO/FTKE',
     }),
     dict({
+      'label': 'Eltako FWS61 – Wireless weather data transmitter module',
+      'value': 'ELTAKO/FWS61',
+    }),
+    dict({
+      'label': 'Eltako mTronic – Wireless window multisensor in the rebate with battery; its burglary alarm is reported as vibration',
+      'value': 'ELTAKO/MTRONIC',
+    }),
+    dict({
       'label': 'Hoppe Holding AG SecuSignal – Wireless window handle',
       'value': 'HOPPE/SECUSIGNAL',
+    }),
+    dict({
+      'label': 'NodOn PIR-2-1-01 – Motion sensor',
+      'value': 'NODON/PIR-2-1-01',
+    }),
+    dict({
+      'label': 'NodOn SDO-2-1-05 – Door/window contact sensor',
+      'value': 'NODON/SDO-2-1-05',
     }),
     dict({
       'label': 'NodOn STP-2-1-05 – Temperature sensor 0.0 - 40.0 °C',
@@ -166,6 +250,42 @@
       'value': 'EEP/A5-04-03',
     }),
     dict({
+      'label': 'EEP A5-06-01 – Light sensor, range 300.0lx to 60000.0lx',
+      'value': 'EEP/A5-06-01',
+    }),
+    dict({
+      'label': 'EEP A5-06-02 – Light sensor, range 0.0lx to 1020.0lx',
+      'value': 'EEP/A5-06-02',
+    }),
+    dict({
+      'label': 'EEP A5-06-03 – Light sensor, 10-bit measurement, range 0lx to 1000lx',
+      'value': 'EEP/A5-06-03',
+    }),
+    dict({
+      'label': 'EEP A5-06-04 – Curtain wall brightness sensor',
+      'value': 'EEP/A5-06-04',
+    }),
+    dict({
+      'label': 'EEP A5-06-05 – Light sensor, range 0.0lx to 10200.0lx',
+      'value': 'EEP/A5-06-05',
+    }),
+    dict({
+      'label': 'EEP A5-07-01 – Occupancy with supply voltage monitor',
+      'value': 'EEP/A5-07-01',
+    }),
+    dict({
+      'label': 'EEP A5-07-03 – Occupancy with supply voltage monitor and 10-bit illumination measurement',
+      'value': 'EEP/A5-07-03',
+    }),
+    dict({
+      'label': 'EEP A5-09-05 – VOC sensor',
+      'value': 'EEP/A5-09-05',
+    }),
+    dict({
+      'label': 'EEP A5-09-0C – VOC sensor, ppb or µg/m³',
+      'value': 'EEP/A5-09-0C',
+    }),
+    dict({
       'label': 'EEP A5-10-01 – Room operating panel – temperature sensor, set point, fan speed and occupancy control',
       'value': 'EEP/A5-10-01',
     }),
@@ -240,6 +360,22 @@
     dict({
       'label': 'EEP A5-12-01 – Automated meter reading (AMR), electricity',
       'value': 'EEP/A5-12-01',
+    }),
+    dict({
+      'label': 'EEP A5-14-09 – Window/door sensor with states open/closed/tilt, supply voltage monitor',
+      'value': 'EEP/A5-14-09',
+    }),
+    dict({
+      'label': 'EEP A5-14-0A – Window/door sensor with states open/closed/tilt, supply voltage monitor and vibration detection',
+      'value': 'EEP/A5-14-0A',
+    }),
+    dict({
+      'label': 'EEP A5-30-01 – Single input contact, battery monitor',
+      'value': 'EEP/A5-30-01',
+    }),
+    dict({
+      'label': 'EEP D5-00-01 – Single Input Contact',
+      'value': 'EEP/D5-00-01',
     }),
     dict({
       'label': 'EEP F6-10-00 – Window handle',

@@ -25,6 +25,7 @@ from homeassistant.helpers.entity import Entity
 from .const import (
     DOMAIN,
     LOGGER,
+    NAMED_ENTITY_KEYS,
     SIGNAL_OBSERVATION,
     SIGNAL_RECEIVE_MESSAGE,
     SIGNAL_SEND_MESSAGE,
@@ -151,6 +152,8 @@ class EnOceanObservedEntity(Entity):
         self._address = address
         self._entity_key = entity_key
         self._attr_unique_id = f"{address}.{entity_key}"
+        if entity_key in NAMED_ENTITY_KEYS:
+            self._attr_translation_key = entity_key
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, str(address))},
             name=device_name,
