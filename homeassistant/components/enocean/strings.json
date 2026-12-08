@@ -60,10 +60,10 @@
             "id": "[%key:component::enocean::config_subentries::device::step::rocker_switch::data::id%]"
           },
           "data_description": {
-            "device_type_id": "The EnOcean Equipment Profile (EEP) of the device, which its manual gives, or its model. A room operating panel gets a sensor for its temperature and, if it measures it, its humidity; its other values are not supported yet.",
+            "device_type_id": "The EnOcean Equipment Profile (EEP) of the device, which its manual gives, or its model. A room operating panel gets a sensor for its temperature and, if it measures them, its humidity and the state of its contact; its other values are not supported yet.",
             "id": "[%key:component::enocean::config_subentries::device::step::rocker_switch::data_description::id%]"
           },
-          "description": "Add a device that reports values, such as a temperature sensor, an electricity meter or a window handle. It gets a sensor for each value.",
+          "description": "Add a device that reports values, such as a temperature sensor, a motion detector, a window contact or an electricity meter. It gets an entity for each value.",
           "title": "Add a sensor"
         },
         "user": {
@@ -80,17 +80,46 @@
             "id": "[%key:component::enocean::config_subentries::device::step::rocker_switch::data::id%]"
           },
           "data_description": {
-            "device_type_id": "The model of the water sensor. The Eltako FSM60B is the transmitter module of the FWS60 water probe; its jumper must be on position 3, the factory setting.",
+            "device_type_id": "The model of the water sensor. The Eltako FSM60B is the transmitter module of the FWS60 water probe; choose the entry for the position of its jumper: 3, the factory setting, or 4, which also reports a low battery. Positions 1 and 2 are not supported.",
             "id": "[%key:component::enocean::config_subentries::device::step::rocker_switch::data_description::id%]"
           },
-          "description": "Add a water sensor. It gets a binary sensor that reports whether it detects water.",
+          "description": "Add a water sensor. It gets a binary sensor that reports whether it detects water and, if the sensor reports it, one for a low battery.",
           "title": "Add a water sensor"
         }
       }
     }
   },
   "entity": {
+    "binary_sensor": {
+      "rain": {
+        "name": "Rain"
+      }
+    },
     "sensor": {
+      "battery_voltage": {
+        "name": "Battery voltage"
+      },
+      "dawn": {
+        "name": "Twilight illuminance"
+      },
+      "energy_storage_voltage": {
+        "name": "Energy storage voltage"
+      },
+      "sun_east": {
+        "name": "Sun east illuminance"
+      },
+      "sun_south": {
+        "name": "Sun south illuminance"
+      },
+      "sun_west": {
+        "name": "Sun west illuminance"
+      },
+      "supply_voltage": {
+        "name": "Supply voltage"
+      },
+      "voc_index": {
+        "name": "VOC index"
+      },
       "window_state": {
         "name": "Window state",
         "state": {

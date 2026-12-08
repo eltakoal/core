@@ -21,7 +21,6 @@ from homeassistant.components.enocean.const import (
     CONF_DEVICE_TYPE_ID,
     DEVICE_TYPE_ROCKER_SWITCH,
     SUBENTRY_TYPE_DEVICE,
-    WATER_SENSOR_DEVICE_TYPES,
 )
 from homeassistant.config_entries import (
     SOURCE_IGNORE,
@@ -38,6 +37,7 @@ from homeassistant.const import (
     STATE_ON,
     STATE_UNAVAILABLE,
     STATE_UNKNOWN,
+    EntityCategory,
 )
 from homeassistant.core import HomeAssistant, State
 from homeassistant.helpers import (
@@ -621,18 +621,35 @@ def _connection(status: str) -> Observation:
     )
 
 
-@pytest.mark.parametrize("device_type_id", WATER_SENSOR_DEVICE_TYPES)
+@pytest.mark.parametrize(
+    ("device_type_id", "entity_ids"),
+    [
+        pytest.param("ELTAKO/FWS81", [WATER_SENSOR], id="fws81"),
+        pytest.param("ELTAKO/FSM60B", [WATER_SENSOR], id="fsm60b"),
+        pytest.param(
+            "ELTAKO/FSM60B/A5-30-01",
+            ["binary_sensor.water_sensor_battery", WATER_SENSOR],
+            id="fsm60b_jumper_position_4",
+        ),
+    ],
+)
 async def test_water_sensor_reports_water(
-    hass: HomeAssistant, mock_gateway: Mock, device_type_id: str
+    hass: HomeAssistant,
+    mock_gateway: Mock,
+    device_type_id: str,
+    entity_ids: list[str],
 ) -> None:
-    """Test that a stored water sensor follows what the library observes."""
+    """Test that a stored water sensor follows what the library observes.
+
+    On jumper position 4 the FSM60B also reports a low battery.
+    """
     await _setup_water_sensor(hass, device_type_id)
 
     state = hass.states.get(WATER_SENSOR)
     assert state is not None
     assert state.state == STATE_UNKNOWN
     assert state.attributes[ATTR_DEVICE_CLASS] == "moisture"
-    assert hass.states.async_entity_ids(BINARY_SENSOR_DOMAIN) == [WATER_SENSOR]
+    assert sorted(hass.states.async_entity_ids(BINARY_SENSOR_DOMAIN)) == entity_ids
 
     await _observe(hass, mock_gateway, _water(True))
     assert hass.states.get(WATER_SENSOR).state == STATE_ON
@@ -830,3 +847,147 @@ async def test_removing_a_water_sensor(
     mock_gateway.remove_device.assert_called_once_with(EURID(DEVICE_ADDRESS))
     assert mock_gateway.start.call_count == 1
     mock_gateway.stop.assert_not_called()
+
+
+async def _setup_device(hass: HomeAssistant, device_type_id: str) -> MockConfigEntry:
+    """Set up a gateway with a stored device of a type the library decodes."""
+    config_entry = _config_entry(_stored_device(device_type_id, "Hall"))
+    config_entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+    return config_entry
+
+
+@pytest.mark.parametrize(
+    ("device_type_id", "entity", "observable", "entity_id", "device_class"),
+    [
+        pytest.param(
+            "ELTAKO/FABH130",
+            "motion",
+            Observable.MOTION,
+            "binary_sensor.hall_motion",
+            "motion",
+            id="motion",
+        ),
+        pytest.param(
+            "EEP/D5-00-01",
+            "contact_state",
+            Observable.CONTACT_STATE,
+            "binary_sensor.hall_opening",
+            "opening",
+            id="contact",
+        ),
+        pytest.param(
+            "ELTAKO/MTRONIC",
+            "vibration",
+            Observable.VIBRATION,
+            "binary_sensor.hall_vibration",
+            "vibration",
+            id="vibration",
+        ),
+        pytest.param(
+            "ELTAKO/FWS61",
+            "rain",
+            Observable.RAIN,
+            "binary_sensor.hall_rain",
+            "moisture",
+            id="rain",
+        ),
+        pytest.param(
+            "ELTAKO/FSM60B/A5-30-01",
+            "battery_low",
+            Observable.BATTERY_LOW,
+            "binary_sensor.hall_battery",
+            "battery",
+            id="battery_low",
+        ),
+    ],
+)
+async def test_binary_sensor_reports_value(
+    hass: HomeAssistant,
+    entity_registry: er.EntityRegistry,
+    mock_gateway: Mock,
+    device_type_id: str,
+    entity: str,
+    observable: Observable,
+    entity_id: str,
+    device_class: str,
+) -> None:
+    """Test the binary sensors of the two-state values the library observes."""
+    await _setup_device(hass, device_type_id)
+
+    state = hass.states.get(entity_id)
+    assert state is not None
+    assert state.state == STATE_UNKNOWN
+    assert state.attributes[ATTR_DEVICE_CLASS] == device_class
+    assert entity_registry.async_get(entity_id).unique_id == (
+        f"{DEVICE_ADDRESS}.{entity}"
+    )
+
+    observation = Observation(
+        device=EURID(DEVICE_ADDRESS), entity=entity, values={observable: True}
+    )
+    await _observe(hass, mock_gateway, observation)
+    assert hass.states.get(entity_id).state == STATE_ON
+
+    observation.values[observable] = False
+    await _observe(hass, mock_gateway, observation)
+    assert hass.states.get(entity_id).state == STATE_OFF
+
+
+@pytest.mark.parametrize(
+    "observation",
+    [
+        pytest.param(
+            Observation(
+                device=EURID("DE:AD:BE:01"),
+                entity="motion",
+                values={Observable.MOTION: True},
+            ),
+            id="another_device",
+        ),
+        pytest.param(
+            Observation(
+                device=EURID(DEVICE_ADDRESS),
+                entity="supply_voltage",
+                values={Observable.VOLTAGE: 3.2},
+            ),
+            id="another_entity_of_the_device",
+        ),
+    ],
+)
+async def test_binary_sensor_ignores_other_observations(
+    hass: HomeAssistant, mock_gateway: Mock, observation: Observation
+) -> None:
+    """Test that only the observations of its own entity change a binary sensor."""
+    await _setup_device(hass, "EEP/A5-07-01")
+    motion = Observation(
+        device=EURID(DEVICE_ADDRESS), entity="motion", values={Observable.MOTION: False}
+    )
+    await _observe(hass, mock_gateway, motion)
+
+    await _observe(hass, mock_gateway, observation)
+
+    assert hass.states.get("binary_sensor.hall_motion").state == STATE_OFF
+
+
+@pytest.mark.parametrize(
+    ("entity_id", "entity_category"),
+    [
+        pytest.param(
+            "binary_sensor.hall_battery", EntityCategory.DIAGNOSTIC, id="battery_low"
+        ),
+        pytest.param("binary_sensor.hall_moisture", None, id="water_detected"),
+    ],
+)
+@pytest.mark.usefixtures("mock_gateway")
+async def test_binary_sensor_entity_category(
+    hass: HomeAssistant,
+    entity_registry: er.EntityRegistry,
+    entity_id: str,
+    entity_category: EntityCategory | None,
+) -> None:
+    """Test that a low battery is a diagnostic value, and water is not."""
+    await _setup_device(hass, "ELTAKO/FSM60B/A5-30-01")
+
+    assert entity_registry.async_get(entity_id).entity_category == entity_category

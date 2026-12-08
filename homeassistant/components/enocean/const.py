@@ -4,16 +4,26 @@ import logging
 
 from enocean_async import Observable
 
+from homeassistant.components.binary_sensor import (
+    BinarySensorDeviceClass,
+    BinarySensorEntityDescription,
+)
 from homeassistant.components.sensor import (
     SensorDeviceClass,
     SensorEntityDescription,
     SensorStateClass,
 )
 from homeassistant.const import (
+    LIGHT_LUX,
     PERCENTAGE,
+    EntityCategory,
     Platform,
+    UnitOfDensity,
+    UnitOfElectricPotential,
     UnitOfEnergy,
     UnitOfPower,
+    UnitOfRatio,
+    UnitOfSpeed,
     UnitOfTemperature,
 )
 
@@ -34,7 +44,7 @@ SUBENTRY_TYPE_DEVICE = "device"
 # The telegrams of a rocker switch are still decoded by this integration
 DEVICE_TYPE_ROCKER_SWITCH = "EEP/F6-02-01"
 # The telegrams of these devices are decoded by the library
-WATER_SENSOR_DEVICE_TYPES = ["ELTAKO/FWS81", "ELTAKO/FSM60B"]
+WATER_SENSOR_DEVICE_TYPES = ["ELTAKO/FWS81", "ELTAKO/FSM60B", "ELTAKO/FSM60B/A5-30-01"]
 
 # The sensors of the devices the library decodes, by what the library observes
 OBSERVED_SENSORS = {
@@ -70,6 +80,86 @@ OBSERVED_SENSORS = {
         device_class=SensorDeviceClass.ENUM,
         options=Observable.WINDOW_STATE.possible_values,
     ),
+    Observable.ILLUMINATION: SensorEntityDescription(
+        key=Observable.ILLUMINATION.value,
+        native_unit_of_measurement=LIGHT_LUX,
+        device_class=SensorDeviceClass.ILLUMINANCE,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=0,
+    ),
+    Observable.VOLTAGE: SensorEntityDescription(
+        key=Observable.VOLTAGE.value,
+        native_unit_of_measurement=UnitOfElectricPotential.VOLT,
+        device_class=SensorDeviceClass.VOLTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        suggested_display_precision=2,
+    ),
+    Observable.TVOC: SensorEntityDescription(
+        key=Observable.TVOC.value,
+        native_unit_of_measurement=UnitOfRatio.PARTS_PER_BILLION,
+        device_class=SensorDeviceClass.VOLATILE_ORGANIC_COMPOUNDS_PARTS,
+        state_class=SensorStateClass.MEASUREMENT,
+    ),
+    Observable.TVOC_MASS: SensorEntityDescription(
+        key=Observable.TVOC_MASS.value,
+        native_unit_of_measurement=UnitOfDensity.MICROGRAMS_PER_CUBIC_METER,
+        device_class=SensorDeviceClass.VOLATILE_ORGANIC_COMPOUNDS,
+        state_class=SensorStateClass.MEASUREMENT,
+    ),
+    Observable.VOC_INDEX: SensorEntityDescription(
+        key=Observable.VOC_INDEX.value,
+        translation_key="voc_index",
+        state_class=SensorStateClass.MEASUREMENT,
+    ),
+    Observable.WIND_SPEED: SensorEntityDescription(
+        key=Observable.WIND_SPEED.value,
+        native_unit_of_measurement=UnitOfSpeed.METERS_PER_SECOND,
+        device_class=SensorDeviceClass.WIND_SPEED,
+        state_class=SensorStateClass.MEASUREMENT,
+    ),
+}
+
+# The binary sensors of the devices the library decodes, by what the library observes
+OBSERVED_BINARY_SENSORS = {
+    Observable.WATER_DETECTED: BinarySensorEntityDescription(
+        key=Observable.WATER_DETECTED.value,
+        device_class=BinarySensorDeviceClass.MOISTURE,
+    ),
+    Observable.MOTION: BinarySensorEntityDescription(
+        key=Observable.MOTION.value,
+        device_class=BinarySensorDeviceClass.MOTION,
+    ),
+    Observable.CONTACT_STATE: BinarySensorEntityDescription(
+        key=Observable.CONTACT_STATE.value,
+        device_class=BinarySensorDeviceClass.OPENING,
+    ),
+    Observable.VIBRATION: BinarySensorEntityDescription(
+        key=Observable.VIBRATION.value,
+        device_class=BinarySensorDeviceClass.VIBRATION,
+    ),
+    Observable.RAIN: BinarySensorEntityDescription(
+        key=Observable.RAIN.value,
+        translation_key="rain",
+        device_class=BinarySensorDeviceClass.MOISTURE,
+    ),
+    Observable.BATTERY_LOW: BinarySensorEntityDescription(
+        key=Observable.BATTERY_LOW.value,
+        device_class=BinarySensorDeviceClass.BATTERY,
+        entity_category=EntityCategory.DIAGNOSTIC,
+    ),
+}
+
+# The entities of the library that are named after their own ID, because a device
+# can have more than one of them with the same kind of value
+NAMED_ENTITY_KEYS = {
+    "battery_voltage",
+    "dawn",
+    "energy_storage_voltage",
+    "sun_east",
+    "sun_south",
+    "sun_west",
+    "supply_voltage",
 }
 
 SIGNAL_DEVICE_ADDED = "enocean.device_added"

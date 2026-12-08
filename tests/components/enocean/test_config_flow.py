@@ -2,7 +2,13 @@
 
 from unittest.mock import AsyncMock, Mock, patch
 
-from enocean_async import DEVICE_TYPES, EURID, BaseAddress, SerialProtocol
+from enocean_async import (
+    DEVICE_TYPES,
+    EEP_SPECIFICATIONS,
+    EURID,
+    BaseAddress,
+    SerialProtocol,
+)
 from enocean_async.protocol.erp1.rorg import RORG
 from enocean_async.protocol.erp1.telegram import ERP1Telegram
 import pytest
@@ -17,6 +23,9 @@ from homeassistant.components.enocean.const import (
     DEVICE_TYPE_ROCKER_SWITCH,
     DOMAIN,
     MANUFACTURER,
+    NAMED_ENTITY_KEYS,
+    OBSERVED_BINARY_SENSORS,
+    OBSERVED_SENSORS,
     SUBENTRY_TYPE_DEVICE,
 )
 from homeassistant.components.sensor import DOMAIN as SENSOR_DOMAIN
@@ -651,6 +660,12 @@ async def test_add_device_that_is_already_configured(
             "binary_sensor.eltako_fsm60b_de_ad_be_ef_moisture",
             id="fsm60b",
         ),
+        pytest.param(
+            "ELTAKO/FSM60B/A5-30-01",
+            "Eltako FSM60B DE:AD:BE:EF",
+            "binary_sensor.eltako_fsm60b_de_ad_be_ef_moisture",
+            id="fsm60b_jumper_position_4",
+        ),
     ],
 )
 async def test_add_water_sensor(
@@ -895,12 +910,72 @@ async def test_add_sensor(
 
 
 @pytest.mark.parametrize(
+    ("device_type_id", "title", "entity_ids"),
+    [
+        pytest.param(
+            "ELTAKO/FBHT55ESB",
+            "Eltako FBHT55ESB DE:AD:BE:EF",
+            [
+                "binary_sensor.eltako_fbht55esb_de_ad_be_ef_motion",
+                "sensor.eltako_fbht55esb_de_ad_be_ef_illuminance",
+                "sensor.eltako_fbht55esb_de_ad_be_ef_supply_voltage",
+                "sensor.eltako_fbht55esb_de_ad_be_ef_temperature",
+            ],
+            id="motion_sensor",
+        ),
+        pytest.param(
+            "ELTAKO/FFKB",
+            "Eltako FFKB DE:AD:BE:EF",
+            [
+                "binary_sensor.eltako_ffkb_de_ad_be_ef_opening",
+                "sensor.eltako_ffkb_de_ad_be_ef_battery_voltage",
+                "sensor.eltako_ffkb_de_ad_be_ef_energy_storage_voltage",
+            ],
+            id="window_contact",
+        ),
+    ],
+)
+async def test_add_sensor_with_binary_sensors(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    mock_gateway: Mock,
+    device_type_id: str,
+    title: str,
+    entity_ids: list[str],
+) -> None:
+    """Test that a device added as a sensor gets a binary sensor for an on/off value."""
+    result = await _start_add_device_flow(hass, mock_config_entry, "sensor")
+
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"],
+        user_input={CONF_DEVICE_TYPE_ID: device_type_id, CONF_ID: "de:ad:be:ef"},
+    )
+    await hass.async_block_till_done()
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    (subentry,) = mock_config_entry.subentries.values()
+    assert subentry.title == title
+    assert subentry.data == {
+        CONF_ID: "DE:AD:BE:EF",
+        CONF_DEVICE_TYPE_ID: device_type_id,
+    }
+    assert sorted(hass.states.async_entity_ids()) == entity_ids
+    mock_gateway.add_device.assert_called_once_with(
+        EURID("DE:AD:BE:EF"), DEVICE_TYPES[device_type_id]
+    )
+
+
+@pytest.mark.parametrize(
     "device_type_id",
     [
         pytest.param("EEP/D2-01-07", id="actuator_that_also_measures"),
         pytest.param("EEP/A5-08-01", id="device_with_values_without_a_sensor"),
         pytest.param(DEVICE_TYPE_ROCKER_SWITCH, id="rocker_switch"),
         pytest.param("ELTAKO/FWS81", id="water_sensor"),
+        pytest.param("ELTAKO/FSM60B/F6-02-01", id="water_sensor_not_offered"),
+        pytest.param("ELTAKO/F2T55E", id="rocker_switch_of_the_catalog"),
+        pytest.param("ELTAKO/FSSG", id="device_with_a_state_without_an_entity"),
+        pytest.param("ELTAKO/F4USM61B/A5-07-01", id="motion_that_never_ends"),
         pytest.param("EEP/A5-10-15", id="room_panel_yaml_never_supported"),
         pytest.param(
             "EEP/A5-30-03", id="device_with_inputs_the_library_has_no_entity_for"
@@ -967,6 +1042,36 @@ async def test_add_sensor_with_the_id_of_an_imported_device(
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert len(config_entry.subentries) == 2
+
+
+@pytest.mark.usefixtures("mock_gateway")
+async def test_offered_devices_have_entities_with_different_names(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry
+) -> None:
+    """Test that no device of the sensor form gets two entities with the same name.
+
+    An entity is named after its device class or translation key, unless the
+    library's ID of the entity names it.
+    """
+    result = await _start_add_device_flow(hass, mock_config_entry, "sensor")
+    selector = result["data_schema"].schema[CONF_DEVICE_TYPE_ID]
+
+    for option in selector.config["options"]:
+        device_type = DEVICE_TYPES[option["value"]]
+        names = []
+        for entity in EEP_SPECIFICATIONS[device_type.eep].entities:
+            for observable in entity.observables:
+                description = OBSERVED_SENSORS.get(
+                    observable
+                ) or OBSERVED_BINARY_SENSORS.get(observable)
+                if description is None:
+                    continue
+                names.append(
+                    entity.id
+                    if entity.id in NAMED_ENTITY_KEYS
+                    else description.translation_key or description.device_class
+                )
+        assert len(names) == len(set(names)), device_type.id
 
 
 @pytest.mark.usefixtures("mock_gateway")

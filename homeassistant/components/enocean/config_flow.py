@@ -8,6 +8,7 @@ from enocean_async import (
     DEVICE_TYPES,
     EEP_SPECIFICATIONS,
     DeviceType,
+    Observable,
     SerialProtocol,
     detect_serial_protocol,
 )
@@ -46,6 +47,7 @@ from .const import (
     ERROR_INVALID_DONGLE_PATH,
     LOGGER,
     MANUFACTURER,
+    OBSERVED_BINARY_SENSORS,
     OBSERVED_SENSORS,
     SUBENTRY_TYPE_DEVICE,
     WATER_SENSOR_DEVICE_TYPES,
@@ -61,6 +63,9 @@ ROOM_PANEL_DEVICE_TYPES = [
 # The library only has an entity for the temperature of this profile, not for
 # its digital inputs
 NOT_ONLY_A_SENSOR = {"EEP/A5-30-03"}
+# In this mode the device sends no end of a motion, so its motion would never be
+# cleared
+NO_END_OF_MOTION = {"ELTAKO/F4USM61B/A5-07-01"}
 
 # The profiles the products of the library's catalog use. A manufacturer's variant
 # of a profile is offered through these products, which name the device and its
@@ -134,8 +139,11 @@ def _products_first(device_type_ids: list[str]) -> list[str]:
 
 
 def _is_sensor(device_type: DeviceType) -> bool:
-    """Return whether a device only reports, and every value it reports has a sensor."""
-    if device_type.id in NOT_ONLY_A_SENSOR:
+    """Return whether a device only reports, and every value it reports has a sensor.
+
+    A device that reports water is added as a water sensor.
+    """
+    if device_type.id in NOT_ONLY_A_SENSOR | NO_END_OF_MOTION:
         return False
     entities = EEP_SPECIFICATIONS[device_type.eep].entities
     observables = {
@@ -143,7 +151,8 @@ def _is_sensor(device_type: DeviceType) -> bool:
     }
     return (
         bool(observables)
-        and observables <= OBSERVED_SENSORS.keys()
+        and observables <= OBSERVED_SENSORS.keys() | OBSERVED_BINARY_SENSORS.keys()
+        and Observable.WATER_DETECTED not in observables
         and not any(entity.actions for entity in entities)
     )
 

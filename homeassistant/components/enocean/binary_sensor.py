@@ -12,7 +12,6 @@ from homeassistant.components.binary_sensor import (
     PLATFORM_SCHEMA as BINARY_SENSOR_PLATFORM_SCHEMA,
     BinarySensorDeviceClass,
     BinarySensorEntity,
-    BinarySensorEntityDescription,
 )
 from homeassistant.config_entries import ConfigSubentry
 from homeassistant.const import (
@@ -37,6 +36,7 @@ from . import EnOceanConfigEntry
 from .const import (
     CONF_DEVICE_TYPE_ID,
     DEVICE_TYPE_ROCKER_SWITCH,
+    OBSERVED_BINARY_SENSORS,
     SIGNAL_DEVICE_ADDED,
     SIGNAL_DEVICE_UPDATED,
     SUBENTRY_TYPE_DEVICE,
@@ -47,14 +47,6 @@ from .yaml_import import async_import_yaml_device
 DEFAULT_NAME = "EnOcean binary sensor"
 DEPENDENCIES = ["enocean"]
 EVENT_BUTTON_PRESSED = "button_pressed"
-
-# The binary sensors of the devices the library decodes, by what the library observes
-OBSERVED_BINARY_SENSORS = {
-    Observable.WATER_DETECTED: BinarySensorEntityDescription(
-        key=Observable.WATER_DETECTED.value,
-        device_class=BinarySensorDeviceClass.MOISTURE,
-    ),
-}
 
 PLATFORM_SCHEMA = BINARY_SENSOR_PLATFORM_SCHEMA.extend(
     {
