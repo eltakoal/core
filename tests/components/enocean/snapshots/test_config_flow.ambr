@@ -22,7 +22,7 @@
       'value': 'ELTAKO/FAH65S',
     }),
     dict({
-      'label': 'Eltako FASWZ-16A – Wireless outdoor socket energy meter; reports consumption and power, not yet its reading of delivered energy (sent as tariff 1)',
+      'label': 'Eltako FASWZ-16A – Wireless outdoor socket energy meter with consumption and power',
       'value': 'ELTAKO/FASWZ-16A',
     }),
     dict({
@@ -78,7 +78,7 @@
       'value': 'ELTAKO/FFTE',
     }),
     dict({
-      'label': 'Eltako FHD60SB – Wireless brightness twilight sensor indoors and outdoors with solar cells and battery, brightness (FAH mode); its twilight switch (TF mode) is sent at the same time from a second sender ID',
+      'label': 'Eltako FHD60SB – Wireless brightness twilight sensor indoors and outdoors with solar cells and battery, brightness; its twilight switch is sent at the same time from a second sender ID',
       'value': 'ELTAKO/FHD60SB',
     }),
     dict({
