@@ -40,7 +40,7 @@
       "entry_type": "Device",
       "error": {
         "already_configured_device": "[%key:common::config_flow::abort::already_configured_device%]",
-        "invalid_device_id": "This is not an EnOcean device ID. Enter four bytes separated by colons, for example FE:DC:BA:98.",
+        "invalid_device_id": "This is not an EnOcean device ID. Enter its eight hexadecimal digits, for example FE:DC:BA:98 or FEDCBA98.",
         "no_free_sender_slot": "All senders of the dongle are used by other devices. Remove a device that was taught in to free one.",
         "not_connected": "The EnOcean dongle is not connected.",
         "teach_in_failed": "The learn telegram could not be sent. Check the dongle and try again."
