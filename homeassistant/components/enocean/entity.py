@@ -50,10 +50,12 @@ def _with_colons(device_id: str) -> str:
 def device_address(device_id: str | list[int]) -> DeviceAddress:
     """Return the address a device with this ID sends from.
 
-    The ID can have a colon, a dash, a space or nothing between its bytes.
-    Raise ValueError if no device can have this ID.
+    A typed ID can have a colon, a dash, a space or nothing between its bytes; an ID
+    from YAML is a list of its bytes. Raise ValueError if no device can have this ID.
     """
-    address = Address(_with_colons(device_id))
+    address = Address(
+        _with_colons(device_id) if isinstance(device_id, str) else device_id
+    )
     if address.is_eurid:
         return EURID(int(address))
     if address.is_base_address:
