@@ -1,5 +1,6 @@
 """Representation of an EnOcean device."""
 
+import re
 from typing import override
 
 from enocean_async import (
@@ -29,13 +30,30 @@ from .const import (
     SIGNAL_SEND_MESSAGE,
 )
 
+# A device ID as it can be typed: eight hexadecimal digits, with a colon, a dash, a
+# space or nothing between its four bytes
+_TYPED_DEVICE_ID = re.compile(
+    r"([0-9A-Fa-f]{2})[ :-]?([0-9A-Fa-f]{2})[ :-]?([0-9A-Fa-f]{2})[ :-]?([0-9A-Fa-f]{2})"
+)
+
+
+def _with_colons(device_id: str) -> str:
+    """Return a typed device ID with colons between its bytes, as the library reads it.
+
+    Raise ValueError if it is not eight hexadecimal digits.
+    """
+    if (typed := _TYPED_DEVICE_ID.fullmatch(device_id.strip())) is None:
+        raise ValueError(f"{device_id} is not a device ID")
+    return ":".join(typed.groups())
+
 
 def device_address(device_id: str | list[int]) -> DeviceAddress:
     """Return the address a device with this ID sends from.
 
+    The ID can have a colon, a dash, a space or nothing between its bytes.
     Raise ValueError if no device can have this ID.
     """
-    address = Address(device_id)
+    address = Address(_with_colons(device_id))
     if address.is_eurid:
         return EURID(int(address))
     if address.is_base_address:

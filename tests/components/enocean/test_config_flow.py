@@ -559,8 +559,18 @@ async def test_add_several_devices(
         pytest.param("DE:AD:BE", id="three_bytes"),
         pytest.param("DE:AD:BE:EF:00", id="five_bytes"),
         pytest.param("GG:AD:BE:EF", id="no_hex"),
-        pytest.param("DEADBEEF", id="no_colons"),
+        pytest.param("DEADBEE", id="seven_digits"),
+        pytest.param("DEADBEEF0", id="nine_digits"),
+        pytest.param("DE.AD.BE.EF", id="dots"),
+        pytest.param("DE::AD:BE:EF", id="two_separators"),
+        pytest.param("D:EA:DB:EEF", id="separators_inside_a_byte"),
+        pytest.param("DE\tAD\tBE\tEF", id="tabs"),
+        pytest.param("0xDEADBEEF", id="hex_prefix"),
+        pytest.param("0x:AD:BE:EF", id="hex_prefix_as_a_byte"),
+        pytest.param("+D:AD:BE:EF", id="sign"),
+        pytest.param("１２:３４:５６:７８", id="full_width_digits"),
         pytest.param("FF:FF:FF:FF", id="broadcast_address"),
+        pytest.param("FFFFFFFF", id="broadcast_address_without_separators"),
     ],
 )
 @pytest.mark.usefixtures("mock_gateway")
@@ -590,8 +600,40 @@ async def test_add_device_with_invalid_id(
 @pytest.mark.parametrize(
     "device_id",
     [
+        pytest.param("DEADBEEF", id="no_separators"),
+        pytest.param("deadbeef", id="lower_case"),
+        pytest.param("DE-AD-BE-EF", id="dashes"),
+        pytest.param("DE AD BE EF", id="spaces"),
+        pytest.param("DE:AD-BE EF", id="mixed_separators"),
+        pytest.param(" DE:AD:BE:EF ", id="spaces_around"),
+    ],
+)
+@pytest.mark.usefixtures("mock_gateway")
+async def test_add_device_with_id_in_another_notation(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry, device_id: str
+) -> None:
+    """Test that an ID can be typed with dashes, spaces or nothing between its bytes."""
+    result = await _start_add_device_flow(hass, mock_config_entry)
+
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], user_input={CONF_ID: device_id}
+    )
+    await hass.async_block_till_done()
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    (subentry,) = mock_config_entry.subentries.values()
+    assert subentry.unique_id == "DE:AD:BE:EF"
+    assert subentry.data[CONF_ID] == "DE:AD:BE:EF"
+    assert hass.states.get("binary_sensor.rocker_switch_de_ad_be_ef") is not None
+
+
+@pytest.mark.parametrize(
+    "device_id",
+    [
         pytest.param("DE:AD:BE:EF", id="same_spelling"),
         pytest.param("de:ad:be:ef", id="lower_case"),
+        pytest.param("DEADBEEF", id="no_separators"),
+        pytest.param("DE-AD-BE-EF", id="dashes"),
     ],
 )
 @pytest.mark.usefixtures("mock_gateway")
@@ -737,6 +779,25 @@ async def test_add_library_device_with_invalid_id(
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert len(mock_config_entry.subentries) == 1
+
+
+@pytest.mark.usefixtures("mock_gateway")
+async def test_add_water_sensor_with_id_without_colons(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry
+) -> None:
+    """Test that the ID of a water sensor can be typed without colons."""
+    result = await _start_add_device_flow(hass, mock_config_entry, "water_sensor")
+
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"],
+        user_input={CONF_DEVICE_TYPE_ID: "ELTAKO/FWS81", CONF_ID: "DEADBEEF"},
+    )
+    await hass.async_block_till_done()
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    (subentry,) = mock_config_entry.subentries.values()
+    assert subentry.unique_id == "DE:AD:BE:EF"
+    assert subentry.data[CONF_ID] == "DE:AD:BE:EF"
 
 
 @pytest.mark.usefixtures("mock_gateway")
