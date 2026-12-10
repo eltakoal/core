@@ -9,6 +9,15 @@
       }
     },
     "sensor": {
+      "acceleration_x": {
+        "default": "mdi:axis-x-arrow"
+      },
+      "acceleration_y": {
+        "default": "mdi:axis-y-arrow"
+      },
+      "acceleration_z": {
+        "default": "mdi:axis-z-arrow"
+      },
       "voc_index": {
         "default": "mdi:air-filter"
       },

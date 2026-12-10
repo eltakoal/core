@@ -19,7 +19,7 @@ from homeassistant.components.enocean.const import (
     DEVICE_TYPE_ROCKER_SWITCH,
     SUBENTRY_TYPE_DEVICE,
 )
-from homeassistant.components.sensor import DOMAIN as SENSOR_DOMAIN
+from homeassistant.components.sensor import ATTR_STATE_CLASS, DOMAIN as SENSOR_DOMAIN
 from homeassistant.config_entries import ConfigSubentryData
 from homeassistant.const import (
     ATTR_DEVICE_CLASS,
@@ -853,6 +853,47 @@ async def test_sensors_of_the_same_kind_report_their_own_value(
         hass.states.get("sensor.living_room_energy_storage_voltage").state
         == STATE_UNKNOWN
     )
+
+
+@pytest.mark.usefixtures("mock_gateway")
+async def test_acceleration_sensors_are_disabled_by_default(
+    hass: HomeAssistant, entity_registry: er.EntityRegistry
+) -> None:
+    """Test that the three axes of a multi sensor exist but are not enabled."""
+    await _setup_device(hass, "EEP/D2-14-41")
+
+    for axis in ("x", "y", "z"):
+        entry = entity_registry.async_get(f"sensor.living_room_acceleration_{axis}")
+        assert entry is not None
+        assert entry.disabled_by is er.RegistryEntryDisabler.INTEGRATION
+        assert entry.unique_id == f"{DEVICE_ADDRESS}.acceleration_{axis}"
+    assert sorted(hass.states.async_entity_ids(SENSOR_DOMAIN)) == [
+        "sensor.living_room_humidity",
+        "sensor.living_room_illuminance",
+        "sensor.living_room_temperature",
+    ]
+
+
+@pytest.mark.usefixtures("entity_registry_enabled_by_default")
+async def test_acceleration_sensors_report_their_own_axis(
+    hass: HomeAssistant, mock_gateway: Mock
+) -> None:
+    """Test that each enabled axis of a multi sensor follows its own entity."""
+    await _setup_device(hass, "EEP/D2-14-41")
+
+    # lying face down, as an Eltako FMS55ESB reported it
+    for axis, value in (("x", 0.0), ("y", -0.05), ("z", -0.95)):
+        await _observe(
+            hass, mock_gateway, f"acceleration_{axis}", {Observable.ACCELERATION: value}
+        )
+
+    assert hass.states.get("sensor.living_room_acceleration_x").state == "0.0"
+    assert hass.states.get("sensor.living_room_acceleration_y").state == "-0.05"
+    z_axis = hass.states.get("sensor.living_room_acceleration_z")
+    assert z_axis.state == "-0.95"
+    assert z_axis.attributes[ATTR_UNIT_OF_MEASUREMENT] == "g"
+    # no long-term statistics, which would take "g" for grams
+    assert ATTR_STATE_CLASS not in z_axis.attributes
 
 
 @pytest.mark.parametrize(

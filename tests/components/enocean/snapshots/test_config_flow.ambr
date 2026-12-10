@@ -90,6 +90,78 @@
       'value': 'ELTAKO/FLT58',
     }),
     dict({
+      'label': 'Eltako FMS55ESB – Wireless multi sensor in E-Design55 (factory setting); temperature, humidity, illumination, acceleration and magnet contact',
+      'value': 'ELTAKO/FMS55ESB',
+    }),
+    dict({
+      'label': 'Eltako FMS55ESB – Wireless multi sensor in E-Design55, set to A5-02-05 by NFC: temperature (0 to 40 °C)',
+      'value': 'ELTAKO/FMS55ESB/A5-02-05',
+    }),
+    dict({
+      'label': 'Eltako FMS55ESB – Wireless multi sensor in E-Design55, set to A5-04-01 by NFC: temperature (0 to 40 °C) and humidity',
+      'value': 'ELTAKO/FMS55ESB/A5-04-01',
+    }),
+    dict({
+      'label': 'Eltako FMS55ESB – Wireless multi sensor in E-Design55, set to A5-04-03 by NFC: temperature (-20 to 60 °C) and humidity',
+      'value': 'ELTAKO/FMS55ESB/A5-04-03',
+    }),
+    dict({
+      'label': 'Eltako FMS55ESB – Wireless multi sensor in E-Design55, set to A5-06-02 by NFC: illumination (up to 1020 lx)',
+      'value': 'ELTAKO/FMS55ESB/A5-06-02',
+    }),
+    dict({
+      'label': 'Eltako FMS55ESB – Wireless multi sensor in E-Design55, set to A5-06-03 by NFC: illumination (up to 1000 lx)',
+      'value': 'ELTAKO/FMS55ESB/A5-06-03',
+    }),
+    dict({
+      'label': 'Eltako FMS55ESB – Wireless multi sensor in E-Design55, set to A5-14-05 by NFC: vibration and supply voltage',
+      'value': 'ELTAKO/FMS55ESB/A5-14-05',
+    }),
+    dict({
+      'label': 'Eltako FMS55ESB – Wireless multi sensor in E-Design55, set to D2-14-40 by NFC: temperature, humidity, illumination and acceleration',
+      'value': 'ELTAKO/FMS55ESB/D2-14-40',
+    }),
+    dict({
+      'label': 'Eltako FMS55ESB – Wireless multi sensor in E-Design55, set to D5-00-01 by NFC: magnet contact',
+      'value': 'ELTAKO/FMS55ESB/D5-00-01',
+    }),
+    dict({
+      'label': 'Eltako FMS55SB – Wireless multi sensor (factory setting); temperature, humidity, illumination, acceleration and magnet contact',
+      'value': 'ELTAKO/FMS55SB',
+    }),
+    dict({
+      'label': 'Eltako FMS55SB – Wireless multi sensor, set to A5-02-05 by NFC: temperature (0 to 40 °C)',
+      'value': 'ELTAKO/FMS55SB/A5-02-05',
+    }),
+    dict({
+      'label': 'Eltako FMS55SB – Wireless multi sensor, set to A5-04-01 by NFC: temperature (0 to 40 °C) and humidity',
+      'value': 'ELTAKO/FMS55SB/A5-04-01',
+    }),
+    dict({
+      'label': 'Eltako FMS55SB – Wireless multi sensor, set to A5-04-03 by NFC: temperature (-20 to 60 °C) and humidity',
+      'value': 'ELTAKO/FMS55SB/A5-04-03',
+    }),
+    dict({
+      'label': 'Eltako FMS55SB – Wireless multi sensor, set to A5-06-02 by NFC: illumination (up to 1020 lx)',
+      'value': 'ELTAKO/FMS55SB/A5-06-02',
+    }),
+    dict({
+      'label': 'Eltako FMS55SB – Wireless multi sensor, set to A5-06-03 by NFC: illumination (up to 1000 lx)',
+      'value': 'ELTAKO/FMS55SB/A5-06-03',
+    }),
+    dict({
+      'label': 'Eltako FMS55SB – Wireless multi sensor, set to A5-14-05 by NFC: vibration and supply voltage',
+      'value': 'ELTAKO/FMS55SB/A5-14-05',
+    }),
+    dict({
+      'label': 'Eltako FMS55SB – Wireless multi sensor, set to D2-14-40 by NFC: temperature, humidity, illumination and acceleration',
+      'value': 'ELTAKO/FMS55SB/D2-14-40',
+    }),
+    dict({
+      'label': 'Eltako FMS55SB – Wireless multi sensor, set to D5-00-01 by NFC: magnet contact',
+      'value': 'ELTAKO/FMS55SB/D5-00-01',
+    }),
+    dict({
       'label': 'Eltako FTFB – Wireless temperature+humidity sensor (factory setting)',
       'value': 'ELTAKO/FTFB',
     }),
@@ -124,6 +196,10 @@
     dict({
       'label': 'Eltako mTronic – Wireless window multisensor in the rebate with battery; its burglary alarm is reported as vibration',
       'value': 'ELTAKO/MTRONIC',
+    }),
+    dict({
+      'label': 'EnOcean GmbH STM550 – Indoor multisensor with temperature, humidity, illumination, XYZ acceleration and window contact',
+      'value': 'ENOCEAN/STM550',
     }),
     dict({
       'label': 'Hoppe Holding AG SecuSignal – Wireless window handle',
@@ -370,6 +446,10 @@
       'value': 'EEP/A5-12-01',
     }),
     dict({
+      'label': 'EEP A5-14-05 – Vibration/tilt sensor, supply voltage monitor',
+      'value': 'EEP/A5-14-05',
+    }),
+    dict({
       'label': 'EEP A5-14-09 – Window/door sensor with states open/closed/tilt, supply voltage monitor',
       'value': 'EEP/A5-14-09',
     }),
@@ -380,6 +460,14 @@
     dict({
       'label': 'EEP A5-30-01 – Single input contact, battery monitor',
       'value': 'EEP/A5-30-01',
+    }),
+    dict({
+      'label': 'EEP D2-14-40 – Indoor temperature, humidity, XYZ acceleration and illumination sensor',
+      'value': 'EEP/D2-14-40',
+    }),
+    dict({
+      'label': 'EEP D2-14-41 – Indoor temperature, humidity, XYZ acceleration, illumination sensor and window contact',
+      'value': 'EEP/D2-14-41',
     }),
     dict({
       'label': 'EEP D5-00-01 – Single Input Contact',

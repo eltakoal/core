@@ -994,6 +994,29 @@ async def test_add_sensor(
             ],
             id="window_contact",
         ),
+        pytest.param(
+            "ELTAKO/FMS55ESB",
+            "Eltako FMS55ESB DE:AD:BE:EF",
+            [
+                "binary_sensor.eltako_fms55esb_de_ad_be_ef_moving",
+                "binary_sensor.eltako_fms55esb_de_ad_be_ef_opening",
+                "sensor.eltako_fms55esb_de_ad_be_ef_humidity",
+                "sensor.eltako_fms55esb_de_ad_be_ef_illuminance",
+                "sensor.eltako_fms55esb_de_ad_be_ef_temperature",
+            ],
+            id="multi_sensor",
+        ),
+        pytest.param(
+            "ELTAKO/FMS55ESB/D2-14-40",
+            "Eltako FMS55ESB DE:AD:BE:EF",
+            [
+                "binary_sensor.eltako_fms55esb_de_ad_be_ef_moving",
+                "sensor.eltako_fms55esb_de_ad_be_ef_humidity",
+                "sensor.eltako_fms55esb_de_ad_be_ef_illuminance",
+                "sensor.eltako_fms55esb_de_ad_be_ef_temperature",
+            ],
+            id="multi_sensor_without_its_contact",
+        ),
     ],
 )
 async def test_add_sensor_with_binary_sensors(

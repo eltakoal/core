@@ -124,6 +124,13 @@ OBSERVED_SENSORS = {
         device_class=SensorDeviceClass.WIND_SPEED,
         state_class=SensorStateClass.MEASUREMENT,
     ),
+    # No state class: long-term statistics would take the unit "g" for grams
+    Observable.ACCELERATION: SensorEntityDescription(
+        key=Observable.ACCELERATION.value,
+        native_unit_of_measurement="g",
+        suggested_display_precision=2,
+        entity_registry_enabled_default=False,
+    ),
 }
 
 # The binary sensors of the devices the library decodes, by what the library observes
@@ -154,11 +161,19 @@ OBSERVED_BINARY_SENSORS = {
         device_class=BinarySensorDeviceClass.BATTERY,
         entity_category=EntityCategory.DIAGNOSTIC,
     ),
+    # Whether the device was moved since its last report
+    Observable.ACCELERATION_STATUS: BinarySensorEntityDescription(
+        key=Observable.ACCELERATION_STATUS.value,
+        device_class=BinarySensorDeviceClass.MOVING,
+    ),
 }
 
 # The entities of the library that are named after their own ID, because a device
 # can have more than one of them with the same kind of value
 NAMED_ENTITY_KEYS = {
+    "acceleration_x",
+    "acceleration_y",
+    "acceleration_z",
     "battery_voltage",
     "dawn",
     "energy_storage_voltage",

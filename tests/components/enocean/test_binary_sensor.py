@@ -935,6 +935,58 @@ async def test_binary_sensor_reports_value(
     assert hass.states.get(entity_id).state == STATE_OFF
 
 
+MOVING = "binary_sensor.hall_moving"
+
+
+def _acceleration_status(status: str) -> Observation:
+    """Return what the library reports about the acceleration of a multi sensor."""
+    return Observation(
+        device=EURID(DEVICE_ADDRESS),
+        entity="acceleration_status",
+        values={Observable.ACCELERATION_STATUS: status},
+    )
+
+
+@pytest.mark.parametrize(
+    ("status", "state"),
+    [
+        pytest.param("threshold_1", STATE_ON, id="above_the_first_threshold"),
+        pytest.param("threshold_2", STATE_ON, id="above_the_second_threshold"),
+        pytest.param("periodic_update", STATE_OFF, id="regular_report"),
+    ],
+)
+async def test_moving_binary_sensor(
+    hass: HomeAssistant,
+    entity_registry: er.EntityRegistry,
+    mock_gateway: Mock,
+    status: str,
+    state: str,
+) -> None:
+    """Test that a multi sensor is moving when it reports acceleration above a threshold."""
+    await _setup_device(hass, "EEP/D2-14-41")
+    assert hass.states.get(MOVING).attributes[ATTR_DEVICE_CLASS] == "moving"
+    assert entity_registry.async_get(MOVING).unique_id == (
+        f"{DEVICE_ADDRESS}.acceleration_status"
+    )
+
+    await _observe(hass, mock_gateway, _acceleration_status(status))
+
+    assert hass.states.get(MOVING).state == state
+
+
+async def test_moving_ends_with_a_periodic_update(
+    hass: HomeAssistant, mock_gateway: Mock
+) -> None:
+    """Test that a multi sensor that was moved is off with a report without movement."""
+    await _setup_device(hass, "EEP/D2-14-41")
+
+    await _observe(hass, mock_gateway, _acceleration_status("threshold_1"))
+    assert hass.states.get(MOVING).state == STATE_ON
+
+    await _observe(hass, mock_gateway, _acceleration_status("periodic_update"))
+    assert hass.states.get(MOVING).state == STATE_OFF
+
+
 @pytest.mark.parametrize(
     "observation",
     [

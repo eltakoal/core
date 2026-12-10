@@ -96,6 +96,15 @@
       }
     },
     "sensor": {
+      "acceleration_x": {
+        "name": "Acceleration X"
+      },
+      "acceleration_y": {
+        "name": "Acceleration Y"
+      },
+      "acceleration_z": {
+        "name": "Acceleration Z"
+      },
       "battery_voltage": {
         "name": "Battery voltage"
       },
