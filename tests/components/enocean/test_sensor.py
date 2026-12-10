@@ -315,6 +315,9 @@ async def test_yaml_binary_sensor_of_a_device_with_a_sensor(
     assert hass.states.async_entity_ids(BINARY_SENSOR_DOMAIN) == [
         "binary_sensor.window"
     ]
+    state = hass.states.get("binary_sensor.window")
+    assert state is not None
+    assert state.name == "Window"
     assert {issue_id for _, issue_id in issue_registry.issues} == {
         "deprecated_yaml_binary_sensor"
     }

@@ -22,6 +22,7 @@ from homeassistant.components.enocean.const import (
     DEVICE_TYPE_ROCKER_SWITCH,
     SUBENTRY_TYPE_DEVICE,
 )
+from homeassistant.components.sensor import DOMAIN as SENSOR_DOMAIN
 from homeassistant.config_entries import (
     SOURCE_IGNORE,
     ConfigSubentry,
@@ -33,6 +34,7 @@ from homeassistant.const import (
     CONF_DEVICE,
     CONF_DEVICE_CLASS,
     CONF_ID,
+    CONF_NAME,
     STATE_OFF,
     STATE_ON,
     STATE_UNAVAILABLE,
@@ -71,6 +73,13 @@ def _stored_device(device_type_id: str, title: str = "button") -> ConfigSubentry
         title=title,
         unique_id=DEVICE_ADDRESS,
     )
+
+
+def _name(hass: HomeAssistant, entity_id: str) -> str:
+    """Return the name an entity is shown with."""
+    state = hass.states.get(entity_id)
+    assert state is not None
+    return state.name
 
 
 def _config_entry(*devices: ConfigSubentryData) -> MockConfigEntry:
@@ -500,6 +509,58 @@ async def test_yaml_import_of_two_sensors_with_the_same_id(
         "id": DEVICE_ADDRESS,
     }
     assert issue_registry.async_get_issue(DOMAIN, "deprecated_yaml_binary_sensor")
+
+
+@pytest.mark.usefixtures("mock_gateway")
+async def test_binary_sensor_that_joined_a_device_keeps_its_name(
+    hass: HomeAssistant,
+) -> None:
+    """Test that a YAML binary sensor in a device named after a YAML sensor keeps its name.
+
+    The import stores the binary sensor's own name beside the device's title. It is
+    kept when the device is updated or renamed, as it is after a restart.
+    """
+    config_entry = _config_entry(
+        ConfigSubentryData(
+            data={
+                CONF_ID: DEVICE_ADDRESS,
+                SENSOR_DOMAIN: {"humidity": {CONF_NAME: "hall"}},
+                CONF_DEVICE_TYPE_ID: DEVICE_TYPE_ROCKER_SWITCH,
+                CONF_NAME: "hall switch",
+            },
+            subentry_type=SUBENTRY_TYPE_DEVICE,
+            title="hall",
+            unique_id=DEVICE_ADDRESS,
+        )
+    )
+    config_entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+    names = [_name(hass, "binary_sensor.hall_switch")]
+
+    hass.config_entries.async_add_subentry(
+        config_entry,
+        ConfigSubentry(
+            data=MappingProxyType(
+                {CONF_ID: "DE:AD:BE:F0", CONF_DEVICE_TYPE_ID: DEVICE_TYPE_ROCKER_SWITCH}
+            ),
+            subentry_type=SUBENTRY_TYPE_DEVICE,
+            title="other",
+            unique_id="DE:AD:BE:F0",
+        ),
+    )
+    await hass.async_block_till_done()
+    names.append(_name(hass, "binary_sensor.hall_switch"))
+    subentry = next(
+        subentry
+        for subentry in config_entry.subentries.values()
+        if subentry.unique_id == DEVICE_ADDRESS
+    )
+    hass.config_entries.async_update_subentry(config_entry, subentry, title="hallway")
+    await hass.async_block_till_done()
+    names.append(_name(hass, "binary_sensor.hall_switch"))
+
+    assert names == ["hall switch"] * 3
 
 
 @pytest.mark.usefixtures("mock_gateway")

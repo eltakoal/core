@@ -110,7 +110,7 @@ async def async_setup_entry(
                 [
                     EnOceanBinarySensor(
                         Address(subentry.data[CONF_ID]).bytelist,
-                        subentry.data.get(CONF_NAME, subentry.title),
+                        _binary_sensor_name(subentry),
                         BinarySensorDeviceClass(device_class) if device_class else None,
                         subentry.subentry_id,
                     )
@@ -144,6 +144,14 @@ async def async_setup_entry(
     config_entry.async_on_unload(
         async_dispatcher_connect(hass, SIGNAL_DEVICE_ADDED, async_add_device)
     )
+
+
+def _binary_sensor_name(subentry: ConfigSubentry) -> str:
+    """Return the name of a rocker switch's binary sensor.
+
+    A YAML binary sensor that joined a device named after a YAML sensor keeps its own name.
+    """
+    return subentry.data.get(CONF_NAME, subentry.title)
 
 
 class EnOceanBinarySensor(EnOceanEntity, BinarySensorEntity):
@@ -184,9 +192,10 @@ class EnOceanBinarySensor(EnOceanEntity, BinarySensorEntity):
 
     @callback
     def _async_device_updated(self, subentry: ConfigSubentry) -> None:
-        """Take the new title of the device, after it was renamed."""
-        if subentry.title != self._attr_name:
-            self._attr_name = subentry.title
+        """Take the new title of a renamed device, unless the entity has its own name."""
+        name = _binary_sensor_name(subentry)
+        if name != self._attr_name:
+            self._attr_name = name
             self.async_write_ha_state()
 
     @override

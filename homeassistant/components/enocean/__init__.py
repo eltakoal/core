@@ -181,7 +181,7 @@ async def _async_update_listener(
 
     A device that was added gets its entities without a reload, which would
     close and open the serial port. The platforms skip the devices they know;
-    their entities take the new title of a renamed device.
+    entities named after their device take its new title.
     """
     _async_register_devices(config_entry)
     _async_remember_sender_slots(hass, config_entry)
