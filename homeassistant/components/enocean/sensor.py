@@ -9,6 +9,7 @@ from enocean_async import (
     EEP_SPECIFICATIONS,
     DeviceAddress,
     DeviceType,
+    Entity,
     Gateway,
     Observable,
     Observation,
@@ -53,6 +54,7 @@ from .const import (
     DEVICE_TYPE_ROCKER_SWITCH,
     OBSERVED_SENSORS,
     SIGNAL_DEVICE_ADDED,
+    SIGNAL_ENTITY_ADDED,
     SUBENTRY_TYPE_DEVICE,
 )
 from .entity import EnOceanEntity, EnOceanObservedEntity, combine_hex, device_address
@@ -160,6 +162,8 @@ async def async_setup_entry(
     """Set up the sensors of the configured devices."""
     added_subentry_ids: set[str] = set()
     added_sensors: set[tuple[str, str]] = set()
+    # The entities of the library whose sensors were added, by subentry
+    added_entities: set[tuple[str, str]] = set()
 
     gateway = config_entry.runtime_data
 
@@ -173,6 +177,9 @@ async def async_setup_entry(
         if (device_spec := gateway.device_spec(address)) is None:
             return []
         added_subentry_ids.add(subentry.subentry_id)
+        added_entities.update(
+            (subentry.subentry_id, entity.id) for entity in device_spec.entities
+        )
         return [
             EnOceanObservedSensor(
                 gateway,
@@ -208,11 +215,43 @@ async def async_setup_entry(
         if entities:
             async_add_entities(entities, config_subentry_id=subentry.subentry_id)
 
+    @callback
+    def async_add_entity(
+        subentry: ConfigSubentry, entity: Entity, observation: Observation
+    ) -> None:
+        """Add the sensor of a reading a device of the entry reported the first time."""
+        key = (subentry.subentry_id, entity.id)
+        # A sensor the device already has came from its device spec at startup
+        if subentry.subentry_id not in added_subentry_ids or key in added_entities:
+            return
+        added_entities.add(key)
+        address = device_address(subentry.data[CONF_ID])
+        if (device_spec := gateway.device_spec(address)) is None:
+            return
+        sensors = [
+            EnOceanObservedSensor(
+                gateway,
+                address,
+                device_spec.device_type,
+                subentry.title,
+                entity.id,
+                observable,
+                observation,
+            )
+            for observable in entity.observables
+            if observable in OBSERVED_SENSORS
+        ]
+        if sensors:
+            async_add_entities(sensors, config_subentry_id=subentry.subentry_id)
+
     for subentry in config_entry.get_subentries_of_type(SUBENTRY_TYPE_DEVICE):
         async_add_device(subentry)
 
     config_entry.async_on_unload(
         async_dispatcher_connect(hass, SIGNAL_DEVICE_ADDED, async_add_device)
+    )
+    config_entry.async_on_unload(
+        async_dispatcher_connect(hass, SIGNAL_ENTITY_ADDED, async_add_entity)
     )
 
 
@@ -227,16 +266,23 @@ class EnOceanObservedSensor(EnOceanObservedEntity, RestoreSensor):
         device_name: str,
         entity_key: str,
         observable: Observable,
+        observation: Observation | None = None,
     ) -> None:
-        """Initialize the sensor."""
+        """Initialize the sensor, with its first value if it is added for it."""
         super().__init__(gateway, address, device_type, device_name, entity_key)
         self.entity_description = OBSERVED_SENSORS[observable]
         self._observable = observable
+        if observation is not None:
+            self._update_from_observation(observation)
 
     @override
     async def async_added_to_hass(self) -> None:
         """Restore the last value: a device may send only when its value changes."""
-        if (last_sensor_data := await self.async_get_last_sensor_data()) is not None:
+        if (
+            self._attr_native_value is None
+            and (last_sensor_data := await self.async_get_last_sensor_data())
+            is not None
+        ):
             self._attr_native_value = last_sensor_data.native_value
         await super().async_added_to_hass()
 

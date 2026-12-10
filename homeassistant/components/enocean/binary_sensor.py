@@ -1,6 +1,7 @@
 """Support for EnOcean binary sensors."""
 
-from typing import override
+from collections.abc import Callable
+from typing import Any, override
 
 from enocean_async import DeviceAddress, DeviceType, Gateway, Observable, Observation
 from enocean_async.address import Address
@@ -47,6 +48,11 @@ from .yaml_import import async_import_yaml_device
 DEFAULT_NAME = "EnOcean binary sensor"
 DEPENDENCIES = ["enocean"]
 EVENT_BUTTON_PRESSED = "button_pressed"
+
+# Whether a binary sensor is on, for observables whose value is not a bool
+OBSERVED_IS_ON: dict[Observable, Callable[[Any], bool]] = {
+    Observable.ACCELERATION_STATUS: lambda status: status != "periodic_update",
+}
 
 PLATFORM_SCHEMA = BINARY_SENSOR_PLATFORM_SCHEMA.extend(
     {
@@ -250,6 +256,7 @@ class EnOceanObservedBinarySensor(
         super().__init__(gateway, address, device_type, device_name, entity_key)
         self.entity_description = OBSERVED_BINARY_SENSORS[observable]
         self._observable = observable
+        self._is_on = OBSERVED_IS_ON.get(observable, bool)
 
     @override
     async def async_added_to_hass(self) -> None:
@@ -263,4 +270,4 @@ class EnOceanObservedBinarySensor(
     def _update_from_observation(self, observation: Observation) -> None:
         """Take the value the observation has for this binary sensor."""
         if (value := observation.values.get(self._observable)) is not None:
-            self._attr_is_on = bool(value)
+            self._attr_is_on = self._is_on(value)

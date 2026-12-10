@@ -141,8 +141,12 @@ async def test_devices_decoded_by_the_library_are_given_to_the_gateway(
 
     assert config_entry.state is ConfigEntryState.LOADED
     assert mock_gateway.add_device.call_args_list == [
-        call(EURID("DE:AD:BE:01"), DEVICE_TYPES[DEVICE_TYPE_ROCKER_SWITCH]),
-        call(EURID("DE:AD:BE:02"), DEVICE_TYPES["ELTAKO/FWS81"]),
+        call(
+            EURID("DE:AD:BE:01"),
+            DEVICE_TYPES[DEVICE_TYPE_ROCKER_SWITCH],
+            signal_entities=[],
+        ),
+        call(EURID("DE:AD:BE:02"), DEVICE_TYPES["ELTAKO/FWS81"], signal_entities=[]),
     ]
 
 
@@ -186,7 +190,10 @@ async def test_actuators_are_given_to_the_gateway_with_their_sender(
     await hass.async_block_till_done()
 
     mock_gateway.add_device.assert_called_once_with(
-        EURID("DE:AD:BE:EF"), DEVICE_TYPES[device_type_id], sender=sender
+        EURID("DE:AD:BE:EF"),
+        DEVICE_TYPES[device_type_id],
+        sender=sender,
+        signal_entities=[],
     )
 
 
@@ -221,6 +228,6 @@ async def test_actuator_with_a_sender_the_dongle_does_not_have(
 
     assert config_entry.state is ConfigEntryState.LOADED
     mock_gateway.add_device.assert_called_once_with(
-        EURID("DE:AD:BE:EF"), DEVICE_TYPES["ELTAKO/FSR61NP"]
+        EURID("DE:AD:BE:EF"), DEVICE_TYPES["ELTAKO/FSR61NP"], signal_entities=[]
     )
     assert hass.states.get("switch.living_room") is not None

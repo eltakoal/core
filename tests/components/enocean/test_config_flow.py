@@ -771,7 +771,7 @@ async def test_add_water_sensor(
 
     # the library decodes the device, and the gateway keeps running
     mock_gateway.add_device.assert_called_once_with(
-        EURID("DE:AD:BE:EF"), DEVICE_TYPES[device_type_id]
+        EURID("DE:AD:BE:EF"), DEVICE_TYPES[device_type_id], signal_entities=[]
     )
     assert mock_gateway.start.call_count == 1
     mock_gateway.stop.assert_not_called()
@@ -896,7 +896,7 @@ async def test_add_water_sensor_that_sends_from_a_base_address(
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
     mock_gateway.add_device.assert_called_once_with(
-        BaseAddress("FF:D6:30:01"), DEVICE_TYPES["ELTAKO/FWS81"]
+        BaseAddress("FF:D6:30:01"), DEVICE_TYPES["ELTAKO/FWS81"], signal_entities=[]
     )
     assert hass.states.get("binary_sensor.eltako_fws81_ff_d6_30_01_moisture")
 
@@ -992,7 +992,7 @@ async def test_add_sensor(
 
     # the library decodes the device, and the gateway keeps running
     mock_gateway.add_device.assert_called_once_with(
-        EURID("DE:AD:BE:EF"), DEVICE_TYPES[device_type_id]
+        EURID("DE:AD:BE:EF"), DEVICE_TYPES[device_type_id], signal_entities=[]
     )
     assert mock_gateway.start.call_count == 1
     mock_gateway.stop.assert_not_called()
@@ -1022,6 +1022,29 @@ async def test_add_sensor(
             ],
             id="window_contact",
         ),
+        pytest.param(
+            "ELTAKO/FMS55ESB",
+            "Eltako FMS55ESB DE:AD:BE:EF",
+            [
+                "binary_sensor.eltako_fms55esb_de_ad_be_ef_moving",
+                "binary_sensor.eltako_fms55esb_de_ad_be_ef_opening",
+                "sensor.eltako_fms55esb_de_ad_be_ef_humidity",
+                "sensor.eltako_fms55esb_de_ad_be_ef_illuminance",
+                "sensor.eltako_fms55esb_de_ad_be_ef_temperature",
+            ],
+            id="multi_sensor",
+        ),
+        pytest.param(
+            "ELTAKO/FMS55ESB/D2-14-40",
+            "Eltako FMS55ESB DE:AD:BE:EF",
+            [
+                "binary_sensor.eltako_fms55esb_de_ad_be_ef_moving",
+                "sensor.eltako_fms55esb_de_ad_be_ef_humidity",
+                "sensor.eltako_fms55esb_de_ad_be_ef_illuminance",
+                "sensor.eltako_fms55esb_de_ad_be_ef_temperature",
+            ],
+            id="multi_sensor_without_its_contact",
+        ),
     ],
 )
 async def test_add_sensor_with_binary_sensors(
@@ -1050,7 +1073,7 @@ async def test_add_sensor_with_binary_sensors(
     }
     assert sorted(hass.states.async_entity_ids()) == entity_ids
     mock_gateway.add_device.assert_called_once_with(
-        EURID("DE:AD:BE:EF"), DEVICE_TYPES[device_type_id]
+        EURID("DE:AD:BE:EF"), DEVICE_TYPES[device_type_id], signal_entities=[]
     )
 
 
@@ -1265,7 +1288,9 @@ async def test_add_relay(
 
     # the learn telegram came from the highest address that is given out
     mock_gateway.add_device.assert_called_once_with(
-        EURID("DE:AD:BE:EF"), DEVICE_TYPES[RELAY], sender=BaseAddress("FF:80:00:7E")
+        EURID("DE:AD:BE:EF"),
+        DEVICE_TYPES[RELAY],
+        sender=BaseAddress("FF:80:00:7E"),
     )
     mock_gateway.send_command.assert_awaited_once_with(
         EURID("DE:AD:BE:EF"), LearnTelegram()
@@ -1708,7 +1733,10 @@ async def test_add_switch_that_is_addressed(
     }
     assert CONF_LOWEST_SENDER_SLOT not in mock_config_entry.data
     mock_gateway.add_device.assert_called_once_with(
-        EURID("DE:AD:BE:EF"), DEVICE_TYPES["NODON/SIN-2-2-01"], sender=GATEWAY_EURID
+        EURID("DE:AD:BE:EF"),
+        DEVICE_TYPES["NODON/SIN-2-2-01"],
+        sender=GATEWAY_EURID,
+        signal_entities=[],
     )
     mock_gateway.send_command.assert_not_called()
     assert sorted(hass.states.async_entity_ids(SWITCH_DOMAIN)) == [
@@ -1841,7 +1869,9 @@ async def test_add_dimmer(
         CONF_SENDER_SLOT: "126",
     }
     mock_gateway.add_device.assert_called_once_with(
-        EURID("DE:AD:BE:EF"), DEVICE_TYPES[DIMMER], sender=BaseAddress("FF:80:00:7E")
+        EURID("DE:AD:BE:EF"),
+        DEVICE_TYPES[DIMMER],
+        sender=BaseAddress("FF:80:00:7E"),
     )
     mock_gateway.send_command.assert_awaited_once_with(
         EURID("DE:AD:BE:EF"), LearnTelegram()
@@ -2008,7 +2038,9 @@ async def test_add_relay_that_is_taught_in_later(
     }
     assert mock_config_entry.data[CONF_LOWEST_SENDER_SLOT] == 126
     mock_gateway.add_device.assert_called_once_with(
-        EURID("DE:AD:BE:EF"), DEVICE_TYPES[RELAY], sender=BaseAddress("FF:80:00:7E")
+        EURID("DE:AD:BE:EF"),
+        DEVICE_TYPES[RELAY],
+        sender=BaseAddress("FF:80:00:7E"),
     )
     mock_gateway.send_command.assert_not_called()
     assert hass.states.async_entity_ids(SWITCH_DOMAIN) == [
@@ -2054,7 +2086,9 @@ async def test_teach_in_later_while_the_dongle_is_not_connected(
     assert result["unique_id"] == "DE:AD:BE:EF"
     assert _sender_slot(mock_config_entry, "DE:AD:BE:EF") == "126"
     mock_gateway.add_device.assert_called_once_with(
-        EURID("DE:AD:BE:EF"), DEVICE_TYPES[RELAY], sender=BaseAddress("FF:80:00:7E")
+        EURID("DE:AD:BE:EF"),
+        DEVICE_TYPES[RELAY],
+        sender=BaseAddress("FF:80:00:7E"),
     )
     mock_gateway.send_command.assert_not_called()
     # it cannot be taught in either until the dongle is back
@@ -2195,7 +2229,7 @@ async def test_add_button_of_the_catalog(
     }
     assert sorted(hass.states.async_entity_ids()) == entity_ids
     mock_gateway.add_device.assert_called_once_with(
-        EURID("DE:AD:BE:EF"), DEVICE_TYPES[device_type_id]
+        EURID("DE:AD:BE:EF"), DEVICE_TYPES[device_type_id], signal_entities=[]
     )
     assert mock_gateway.start.call_count == 1
     mock_gateway.stop.assert_not_called()
@@ -2232,7 +2266,9 @@ async def test_add_generic_rocker_switch_gets_event_entities_too(
         "event.rocker_switch_de_ad_be_ef_button_b1",
     ]
     mock_gateway.add_device.assert_called_once_with(
-        EURID("DE:AD:BE:EF"), DEVICE_TYPES[DEVICE_TYPE_ROCKER_SWITCH]
+        EURID("DE:AD:BE:EF"),
+        DEVICE_TYPES[DEVICE_TYPE_ROCKER_SWITCH],
+        signal_entities=[],
     )
 
 

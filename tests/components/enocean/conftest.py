@@ -1,6 +1,6 @@
 """Fixtures for EnOcean integration tests."""
 
-from collections.abc import Generator
+from collections.abc import Generator, Iterable
 from typing import Final
 from unittest.mock import Mock, PropertyMock, patch
 
@@ -71,8 +71,11 @@ def mock_gateway(mock_gateway_class: Mock) -> Mock:
         address: DeviceAddress,
         device_type: DeviceType,
         sender: SenderAddress | None = None,
+        signal_entities: Iterable[str] | None = None,
     ) -> None:
-        devices.add_device(address, device_type, sender)
+        devices.add_device(
+            address, device_type, sender, signal_entities=signal_entities
+        )
         if sender in senders:
             senders[sender].append(address)
 
@@ -91,6 +94,13 @@ def mock_gateway(mock_gateway_class: Mock) -> Mock:
     gateway.base_id = GATEWAY_BASE_ID
     gateway.sender_slots = senders
     gateway.send_command.return_value = SendResult(ResponseTelegram(), 1.0)
+
+    async def stop() -> None:
+        # The next setup starts a new gateway, which has none of these devices
+        for address in list(devices.device_specs):
+            remove_device(address)
+
+    gateway.stop.side_effect = stop
     return gateway
 
 

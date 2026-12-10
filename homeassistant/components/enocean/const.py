@@ -38,6 +38,9 @@ ERROR_INVALID_DEVICE_ID = "invalid_device_id"
 ERROR_INVALID_DONGLE_PATH = "invalid_dongle_path"
 
 CONF_DEVICE_TYPE_ID = "device_type_id"
+# The entities a device got after it was added, for the readings it reports in
+# SIGNAL telegrams, such as its energy level
+CONF_SIGNAL_ENTITIES = "signal_entities"
 # The sender a device is sent to from: SENDER_SLOT_EURID, or the offset of an
 # address in the range of the base ID of the dongle
 CONF_SENDER_SLOT = "sender_slot"
@@ -143,6 +146,38 @@ OBSERVED_SENSORS = {
         device_class=SensorDeviceClass.WIND_SPEED,
         state_class=SensorStateClass.MEASUREMENT,
     ),
+    Observable.ENERGY_LEVEL: SensorEntityDescription(
+        key=Observable.ENERGY_LEVEL.value,
+        translation_key="energy_level",
+        native_unit_of_measurement=PERCENTAGE,
+        device_class=SensorDeviceClass.BATTERY,
+        state_class=SensorStateClass.MEASUREMENT,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        suggested_display_precision=0,
+    ),
+    Observable.BACKUP_BATTERY_LEVEL: SensorEntityDescription(
+        key=Observable.BACKUP_BATTERY_LEVEL.value,
+        translation_key="backup_battery_level",
+        native_unit_of_measurement=PERCENTAGE,
+        device_class=SensorDeviceClass.BATTERY,
+        state_class=SensorStateClass.MEASUREMENT,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        suggested_display_precision=0,
+    ),
+    Observable.HARVESTER_ENERGY: SensorEntityDescription(
+        key=Observable.HARVESTER_ENERGY.value,
+        translation_key="harvester_energy",
+        device_class=SensorDeviceClass.ENUM,
+        options=Observable.HARVESTER_ENERGY.possible_values,
+        entity_category=EntityCategory.DIAGNOSTIC,
+    ),
+    # No state class: long-term statistics would take the unit "g" for grams
+    Observable.ACCELERATION: SensorEntityDescription(
+        key=Observable.ACCELERATION.value,
+        native_unit_of_measurement="g",
+        suggested_display_precision=2,
+        entity_registry_enabled_default=False,
+    ),
 }
 
 # The binary sensors of the devices the library decodes, by what the library observes
@@ -173,11 +208,19 @@ OBSERVED_BINARY_SENSORS = {
         device_class=BinarySensorDeviceClass.BATTERY,
         entity_category=EntityCategory.DIAGNOSTIC,
     ),
+    # Whether the device was moved since its last report
+    Observable.ACCELERATION_STATUS: BinarySensorEntityDescription(
+        key=Observable.ACCELERATION_STATUS.value,
+        device_class=BinarySensorDeviceClass.MOVING,
+    ),
 }
 
 # The entities of the library that are named after their own ID, because a device
 # can have more than one of them with the same kind of value
 NAMED_ENTITY_KEYS = {
+    "acceleration_x",
+    "acceleration_y",
+    "acceleration_z",
     "battery_voltage",
     "dawn",
     "energy_storage_voltage",
@@ -201,6 +244,7 @@ ACTIONS_WITHOUT_ENTITY = frozenset(
 )
 
 SIGNAL_DEVICE_ADDED = "enocean.device_added"
+SIGNAL_ENTITY_ADDED = "enocean.entity_added"
 # Formatted with the ID of the device's subentry
 SIGNAL_DEVICE_UPDATED = "enocean.device_updated_{}"
 SIGNAL_OBSERVATION = "enocean.observation"

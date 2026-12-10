@@ -3,9 +3,10 @@
 from typing import Any
 from unittest.mock import Mock
 
-from enocean_async import EURID, Observable, Observation
+from enocean_async import DEVICE_TYPES, EURID, Observable, Observation
 from enocean_async.protocol.erp1.rorg import RORG
 from enocean_async.protocol.erp1.telegram import ERP1Telegram
+from enocean_async.semantics.signal import SIGNAL_ENTITIES
 import pytest
 from pytest_homeassistant.common import (
     MockConfigEntry,
@@ -16,10 +17,15 @@ from homeassistant.components.binary_sensor import DOMAIN as BINARY_SENSOR_DOMAI
 from homeassistant.components.enocean import DOMAIN
 from homeassistant.components.enocean.const import (
     CONF_DEVICE_TYPE_ID,
+    CONF_SIGNAL_ENTITIES,
     DEVICE_TYPE_ROCKER_SWITCH,
     SUBENTRY_TYPE_DEVICE,
 )
-from homeassistant.components.sensor import DOMAIN as SENSOR_DOMAIN
+from homeassistant.components.sensor import (
+    ATTR_OPTIONS,
+    ATTR_STATE_CLASS,
+    DOMAIN as SENSOR_DOMAIN,
+)
 from homeassistant.config_entries import ConfigSubentryData
 from homeassistant.const import (
     ATTR_DEVICE_CLASS,
@@ -853,6 +859,289 @@ async def test_sensors_of_the_same_kind_report_their_own_value(
         hass.states.get("sensor.living_room_energy_storage_voltage").state
         == STATE_UNKNOWN
     )
+
+
+@pytest.mark.usefixtures("mock_gateway")
+async def test_acceleration_sensors_are_disabled_by_default(
+    hass: HomeAssistant, entity_registry: er.EntityRegistry
+) -> None:
+    """Test that the three axes of a multi sensor exist but are not enabled."""
+    await _setup_device(hass, "EEP/D2-14-41")
+
+    for axis in ("x", "y", "z"):
+        entry = entity_registry.async_get(f"sensor.living_room_acceleration_{axis}")
+        assert entry is not None
+        assert entry.disabled_by is er.RegistryEntryDisabler.INTEGRATION
+        assert entry.unique_id == f"{DEVICE_ADDRESS}.acceleration_{axis}"
+    assert sorted(hass.states.async_entity_ids(SENSOR_DOMAIN)) == [
+        "sensor.living_room_humidity",
+        "sensor.living_room_illuminance",
+        "sensor.living_room_temperature",
+    ]
+
+
+@pytest.mark.usefixtures("entity_registry_enabled_by_default")
+async def test_acceleration_sensors_report_their_own_axis(
+    hass: HomeAssistant, mock_gateway: Mock
+) -> None:
+    """Test that each enabled axis of a multi sensor follows its own entity."""
+    await _setup_device(hass, "EEP/D2-14-41")
+
+    # lying face down, as an Eltako FMS55ESB reported it
+    for axis, value in (("x", 0.0), ("y", -0.05), ("z", -0.95)):
+        await _observe(
+            hass, mock_gateway, f"acceleration_{axis}", {Observable.ACCELERATION: value}
+        )
+
+    assert hass.states.get("sensor.living_room_acceleration_x").state == "0.0"
+    assert hass.states.get("sensor.living_room_acceleration_y").state == "-0.05"
+    z_axis = hass.states.get("sensor.living_room_acceleration_z")
+    assert z_axis.state == "-0.95"
+    assert z_axis.attributes[ATTR_UNIT_OF_MEASUREMENT] == "g"
+    # no long-term statistics, which would take "g" for grams
+    assert ATTR_STATE_CLASS not in z_axis.attributes
+
+
+ENERGY_LEVEL = "sensor.living_room_energy_level"
+
+
+async def _add_entity(
+    hass: HomeAssistant,
+    mock_gateway: Mock,
+    entity: str,
+    values: dict[Observable, Any],
+    device: str = DEVICE_ADDRESS,
+) -> None:
+    """Let the library tell that a device got the entity of a reading, with the reading.
+
+    The library emits the reading as an observation right after; these tests leave
+    that out, so that the sensor's first value can only come from here.
+    """
+    mock_gateway.add_device_entity_added_callback.call_args.args[0](
+        EURID(device),
+        SIGNAL_ENTITIES[entity],
+        Observation(device=EURID(device), entity=entity, values=values),
+    )
+    await hass.async_block_till_done()
+
+
+@pytest.mark.parametrize(
+    ("entity", "values", "entity_id", "state", "attributes"),
+    [
+        pytest.param(
+            "energy_level",
+            {Observable.ENERGY_LEVEL: 34.0},
+            ENERGY_LEVEL,
+            "34.0",
+            {
+                ATTR_DEVICE_CLASS: "battery",
+                ATTR_UNIT_OF_MEASUREMENT: "%",
+                ATTR_STATE_CLASS: "measurement",
+            },
+            id="energy_level",
+        ),
+        pytest.param(
+            "backup_battery_level",
+            {Observable.BACKUP_BATTERY_LEVEL: 80.0},
+            "sensor.living_room_backup_battery",
+            "80.0",
+            {
+                ATTR_DEVICE_CLASS: "battery",
+                ATTR_UNIT_OF_MEASUREMENT: "%",
+                ATTR_STATE_CLASS: "measurement",
+            },
+            id="backup_battery",
+        ),
+        pytest.param(
+            "harvester_energy",
+            {Observable.HARVESTER_ENERGY: "good"},
+            "sensor.living_room_energy_harvesting",
+            "good",
+            {
+                ATTR_DEVICE_CLASS: "enum",
+                ATTR_OPTIONS: ["very_good", "good", "average", "bad", "very_bad"],
+            },
+            id="harvester",
+        ),
+    ],
+)
+async def test_first_report_of_a_reading_adds_its_sensor(
+    hass: HomeAssistant,
+    entity_registry: er.EntityRegistry,
+    mock_gateway: Mock,
+    entity: str,
+    values: dict[Observable, Any],
+    entity_id: str,
+    state: str,
+    attributes: dict[str, Any],
+) -> None:
+    """Test that a device gets the sensor of a reading, with it, the first time it reports it."""
+    config_entry = await _setup_device(hass, "EEP/D2-14-41")
+    assert hass.states.get(entity_id) is None
+
+    await _add_entity(hass, mock_gateway, entity, values)
+
+    sensor = hass.states.get(entity_id)
+    assert sensor.state == state
+    assert attributes.items() <= sensor.attributes.items()
+    registry_entry = entity_registry.async_get(entity_id)
+    assert registry_entry.unique_id == f"{DEVICE_ADDRESS}.{entity}"
+    assert registry_entry.entity_category is EntityCategory.DIAGNOSTIC
+    (subentry,) = config_entry.subentries.values()
+    assert subentry.data[CONF_SIGNAL_ENTITIES] == [entity]
+    assert registry_entry.config_subentry_id == subentry.subentry_id
+
+
+async def test_first_reading_is_not_replaced_by_a_restored_value(
+    hass: HomeAssistant, mock_gateway: Mock
+) -> None:
+    """Test that a device added again shows its new first reading, not its old one."""
+    mock_restore_cache_with_extra_data(
+        hass,
+        (
+            (
+                State(ENERGY_LEVEL, "12.0"),
+                {"native_value": 12.0, "native_unit_of_measurement": "%"},
+            ),
+        ),
+    )
+    await _setup_device(hass, "EEP/D2-14-41")
+
+    await _add_entity(
+        hass, mock_gateway, "energy_level", {Observable.ENERGY_LEVEL: 34.0}
+    )
+
+    assert hass.states.get(ENERGY_LEVEL).state == "34.0"
+
+
+async def test_readings_of_a_device_are_stored_together(
+    hass: HomeAssistant, mock_gateway: Mock
+) -> None:
+    """Test that a device keeps the readings it reported, in order and each once."""
+    config_entry = _config_entry(
+        _stored_device(
+            **{
+                CONF_DEVICE_TYPE_ID: "EEP/D2-14-41",
+                CONF_SIGNAL_ENTITIES: ["harvester_energy"],
+            }
+        )
+    )
+    config_entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    await _add_entity(
+        hass, mock_gateway, "energy_level", {Observable.ENERGY_LEVEL: 34.0}
+    )
+    await _add_entity(
+        hass, mock_gateway, "harvester_energy", {Observable.HARVESTER_ENERGY: "good"}
+    )
+
+    (subentry,) = config_entry.subentries.values()
+    assert subentry.data[CONF_SIGNAL_ENTITIES] == ["energy_level", "harvester_energy"]
+
+
+async def test_reading_with_a_sensor_does_not_add_another(
+    hass: HomeAssistant,
+    entity_registry: er.EntityRegistry,
+    mock_gateway: Mock,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Test that a first report for a sensor the device has adds no second one.
+
+    That happens when a device reports a reading the first time while the entry
+    is being set up: its sensors then come from what the library knows.
+    """
+    config_entry = _config_entry(
+        _stored_device(
+            **{
+                CONF_DEVICE_TYPE_ID: "EEP/D2-14-41",
+                CONF_SIGNAL_ENTITIES: ["energy_level"],
+            }
+        )
+    )
+    config_entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    await _add_entity(
+        hass, mock_gateway, "energy_level", {Observable.ENERGY_LEVEL: 34.0}
+    )
+
+    assert [
+        entry.entity_id
+        for entry in er.async_entries_for_config_entry(
+            entity_registry, config_entry.entry_id
+        )
+        if entry.unique_id == f"{DEVICE_ADDRESS}.energy_level"
+    ] == [ENERGY_LEVEL]
+    assert "already exists" not in caplog.text
+
+
+async def test_stored_readings_have_their_sensors_from_the_start(
+    hass: HomeAssistant, mock_gateway: Mock
+) -> None:
+    """Test that a device has the sensors of the readings it reported before."""
+    config_entry = _config_entry(
+        _stored_device(
+            **{
+                CONF_DEVICE_TYPE_ID: "EEP/D2-14-41",
+                CONF_SIGNAL_ENTITIES: ["energy_level"],
+            }
+        )
+    )
+    config_entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    mock_gateway.add_device.assert_called_once_with(
+        EURID(DEVICE_ADDRESS),
+        DEVICE_TYPES["EEP/D2-14-41"],
+        signal_entities=["energy_level"],
+    )
+    assert hass.states.get(ENERGY_LEVEL).state == STATE_UNKNOWN
+
+    await _observe(hass, mock_gateway, "energy_level", {Observable.ENERGY_LEVEL: 47.0})
+
+    assert hass.states.get(ENERGY_LEVEL).state == "47.0"
+
+
+async def test_sensor_of_a_reading_is_kept_when_the_entry_is_reloaded(
+    hass: HomeAssistant, mock_gateway: Mock
+) -> None:
+    """Test that the sensor of a reading is still there, with its value, after a reload."""
+    config_entry = await _setup_device(hass, "EEP/D2-14-41")
+    await _add_entity(
+        hass, mock_gateway, "energy_level", {Observable.ENERGY_LEVEL: 34.0}
+    )
+
+    await hass.config_entries.async_reload(config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert mock_gateway.add_device.call_args.kwargs == {
+        "signal_entities": ["energy_level"]
+    }
+    assert hass.states.get(ENERGY_LEVEL).state == "34.0"
+
+
+async def test_first_report_of_another_device_adds_no_sensor(
+    hass: HomeAssistant, mock_gateway: Mock
+) -> None:
+    """Test that a reading of a device that is not in the entry changes nothing."""
+    config_entry = await _setup_device(hass, "EEP/D2-14-41")
+    sensors = hass.states.async_entity_ids(SENSOR_DOMAIN)
+
+    await _add_entity(
+        hass,
+        mock_gateway,
+        "energy_level",
+        {Observable.ENERGY_LEVEL: 34.0},
+        device="DE:AD:BE:01",
+    )
+
+    assert hass.states.async_entity_ids(SENSOR_DOMAIN) == sensors
+    (subentry,) = config_entry.subentries.values()
+    assert CONF_SIGNAL_ENTITIES not in subentry.data
 
 
 @pytest.mark.parametrize(

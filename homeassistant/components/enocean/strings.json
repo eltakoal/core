@@ -161,14 +161,39 @@
       }
     },
     "sensor": {
+      "acceleration_x": {
+        "name": "Acceleration X"
+      },
+      "acceleration_y": {
+        "name": "Acceleration Y"
+      },
+      "acceleration_z": {
+        "name": "Acceleration Z"
+      },
+      "backup_battery_level": {
+        "name": "Backup battery"
+      },
       "battery_voltage": {
         "name": "Battery voltage"
       },
       "dawn": {
         "name": "Twilight illuminance"
       },
+      "energy_level": {
+        "name": "Energy level"
+      },
       "energy_storage_voltage": {
         "name": "Energy storage voltage"
+      },
+      "harvester_energy": {
+        "name": "Energy harvesting",
+        "state": {
+          "average": "Average",
+          "bad": "Bad",
+          "good": "Good",
+          "very_bad": "Very bad",
+          "very_good": "Very good"
+        }
       },
       "sun_east": {
         "name": "Sun east illuminance"
