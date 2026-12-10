@@ -53,6 +53,13 @@ def mock_gateway(mock_gateway_class: Mock) -> Mock:
     gateway.device_spec.side_effect = devices.device_spec
     type(gateway).device_specs = PropertyMock(side_effect=lambda: devices.device_specs)
     gateway.is_connected = True
+
+    async def stop() -> None:
+        # The next setup starts a new gateway, which has none of these devices
+        for address in list(devices.device_specs):
+            devices.remove_device(address)
+
+    gateway.stop.side_effect = stop
     return gateway
 
 

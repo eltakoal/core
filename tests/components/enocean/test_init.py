@@ -128,5 +128,5 @@ async def test_devices_decoded_by_the_library_are_given_to_the_gateway(
 
     assert config_entry.state is ConfigEntryState.LOADED
     mock_gateway.add_device.assert_called_once_with(
-        EURID("DE:AD:BE:02"), DEVICE_TYPES["ELTAKO/FWS81"]
+        EURID("DE:AD:BE:02"), DEVICE_TYPES["ELTAKO/FWS81"], signal_entities=[]
     )

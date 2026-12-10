@@ -1,9 +1,18 @@
 """Support for EnOcean devices."""
 
-from enocean_async import DEVICE_TYPES, Gateway, SerialProtocol
+from functools import partial
+
+from enocean_async import (
+    DEVICE_TYPES,
+    DeviceAddress,
+    Entity,
+    Gateway,
+    Observation,
+    SerialProtocol,
+)
 import probatio
 
-from homeassistant.config_entries import SOURCE_IMPORT, ConfigEntry
+from homeassistant.config_entries import SOURCE_IMPORT, ConfigEntry, ConfigSubentry
 from homeassistant.const import CONF_DEVICE, CONF_ID
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryNotReady
@@ -17,11 +26,13 @@ from homeassistant.helpers.typing import ConfigType
 from .const import (
     CONF_DEVICE_TYPE_ID,
     CONF_PROTOCOL,
+    CONF_SIGNAL_ENTITIES,
     DEVICE_TYPE_ROCKER_SWITCH,
     DOMAIN,
     PLATFORMS,
     SIGNAL_DEVICE_ADDED,
     SIGNAL_DEVICE_UPDATED,
+    SIGNAL_ENTITY_ADDED,
     SIGNAL_OBSERVATION,
     SIGNAL_RECEIVE_MESSAGE,
     SIGNAL_SEND_MESSAGE,
@@ -74,6 +85,9 @@ async def async_setup_entry(
     gateway.add_observation_callback(
         lambda observation: async_dispatcher_send(hass, SIGNAL_OBSERVATION, observation)
     )
+    gateway.add_device_entity_added_callback(
+        partial(_async_remember_entity, hass, config_entry)
+    )
 
     try:
         await gateway.start()
@@ -97,6 +111,18 @@ async def async_setup_entry(
     await hass.config_entries.async_forward_entry_setups(config_entry, PLATFORMS)
 
 
+def _decoded_devices(
+    config_entry: EnOceanConfigEntry,
+) -> dict[DeviceAddress, ConfigSubentry]:
+    """Return the devices of the entry whose telegrams the gateway decodes."""
+    return {
+        device_address(subentry.data[CONF_ID]): subentry
+        for subentry in config_entry.get_subentries_of_type(SUBENTRY_TYPE_DEVICE)
+        if subentry.data.get(CONF_DEVICE_TYPE_ID)
+        not in (None, DEVICE_TYPE_ROCKER_SWITCH)
+    }
+
+
 @callback
 def _async_register_devices(config_entry: EnOceanConfigEntry) -> None:
     """Tell the gateway which devices of the entry it decodes the telegrams of.
@@ -104,19 +130,40 @@ def _async_register_devices(config_entry: EnOceanConfigEntry) -> None:
     A device that was removed from the entry is removed from the gateway.
     """
     gateway = config_entry.runtime_data
-    devices = {
-        device_address(subentry.data[CONF_ID]): DEVICE_TYPES[
-            subentry.data[CONF_DEVICE_TYPE_ID]
-        ]
-        for subentry in config_entry.get_subentries_of_type(SUBENTRY_TYPE_DEVICE)
-        if subentry.data.get(CONF_DEVICE_TYPE_ID)
-        not in (None, DEVICE_TYPE_ROCKER_SWITCH)
-    }
+    devices = _decoded_devices(config_entry)
     for address in set(gateway.device_specs) - set(devices):
         gateway.remove_device(address)
-    for address, device_type in devices.items():
+    for address, subentry in devices.items():
         if gateway.device_spec(address) is None:
-            gateway.add_device(address, device_type)
+            gateway.add_device(
+                address,
+                DEVICE_TYPES[subentry.data[CONF_DEVICE_TYPE_ID]],
+                signal_entities=subentry.data.get(CONF_SIGNAL_ENTITIES, []),
+            )
+
+
+@callback
+def _async_remember_entity(
+    hass: HomeAssistant,
+    config_entry: EnOceanConfigEntry,
+    address: DeviceAddress,
+    entity: Entity,
+    observation: Observation,
+) -> None:
+    """Store an entity a device got after it was added, and announce it.
+
+    A device gets one the first time it reports a reading such as its energy
+    level. The observation is that reading: the entity is only added later.
+    """
+    if (subentry := _decoded_devices(config_entry).get(address)) is None:
+        return
+    signal_entities = {*subentry.data.get(CONF_SIGNAL_ENTITIES, []), entity.id}
+    hass.config_entries.async_update_subentry(
+        config_entry,
+        subentry,
+        data={**subentry.data, CONF_SIGNAL_ENTITIES: sorted(signal_entities)},
+    )
+    async_dispatcher_send(hass, SIGNAL_ENTITY_ADDED, subentry, entity, observation)
 
 
 async def _async_update_listener(

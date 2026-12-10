@@ -18,6 +18,9 @@
       "acceleration_z": {
         "default": "mdi:axis-z-arrow"
       },
+      "harvester_energy": {
+        "default": "mdi:lightning-bolt-outline"
+      },
       "voc_index": {
         "default": "mdi:air-filter"
       },
