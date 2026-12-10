@@ -172,7 +172,9 @@ async def test_generic_rocker_keeps_its_binary_sensor(
     ]
     assert sorted(hass.states.async_entity_ids(EVENT_DOMAIN)) == ROCKER_BUTTONS
     mock_gateway.add_device.assert_called_once_with(
-        EURID(DEVICE_ADDRESS), DEVICE_TYPES[DEVICE_TYPE_ROCKER_SWITCH]
+        EURID(DEVICE_ADDRESS),
+        DEVICE_TYPES[DEVICE_TYPE_ROCKER_SWITCH],
+        signal_entities=[],
     )
     # the buttons are a device; the binary sensor keeps its name and stays out of it
     (device,) = dr.async_entries_for_config_entry(
