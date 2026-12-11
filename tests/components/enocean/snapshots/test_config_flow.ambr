@@ -74,7 +74,11 @@
       'value': 'ELTAKO/F4USM61B',
     }),
     dict({
-      'label': 'Eltako F6T55EB – Wireless 6-way pushbutton without wire; two rockers on one sender ID and the third on a second sender ID, to be added as two devices',
+      'label': 'Eltako F6T55EB – Wireless 6-way pushbutton without wire, its second sender ID: the third rocker, buttons b0 and b1',
+      'value': 'ELTAKO/F6T55EB/SECOND-ID',
+    }),
+    dict({
+      'label': 'Eltako F6T55EB – Wireless 6-way pushbutton without wire; two rockers on one sender ID, buttons a0, a1, b0 and b1; the third rocker on a second sender ID, to be added as a second device with its own entry',
       'value': 'ELTAKO/F6T55EB',
     }),
     dict({
