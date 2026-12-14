@@ -9,7 +9,7 @@ from types import MappingProxyType
 from typing import Any
 
 from homeassistant.config_entries import ConfigSubentry
-from homeassistant.const import CONF_ID, CONF_NAME, Platform
+from homeassistant.const import CONF_DEVICE_CLASS, CONF_ID, CONF_NAME, Platform
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import issue_registry as ir
 
@@ -17,7 +17,7 @@ from . import EnOceanConfigEntry
 from .const import CONF_DEVICE_TYPE_ID, DOMAIN, SUBENTRY_TYPE_DEVICE
 from .entity import device_address
 
-BREAKS_IN_HA_VERSION = "2027.6.0"
+BREAKS_IN_HA_VERSION = "2027.7.0"
 
 # Platforms whose entities are stored with their device one by one, under the
 # name of the platform
@@ -111,14 +111,17 @@ def async_import_yaml_device(
     name: str,
     device_type_id: str,
     options: dict[str, Any],
-) -> None:
+) -> bool:
     """Add a device configured in YAML to the config entry.
 
     A repair issue tells the user to remove the YAML, or why the device could
     not be imported.
+
+    Return True if the YAML entry has to keep its own entity: a device with its
+    ID is already stored with other settings, so the entry was not imported.
     """
     if (target := _async_get_stored_device(hass, platform, dev_id, name)) is None:
-        return
+        return False
     entry, address, stored = target
 
     device = {CONF_DEVICE_TYPE_ID: device_type_id, **options}
@@ -146,13 +149,19 @@ def async_import_yaml_device(
             "deprecated_yaml_import_issue_already_configured_"
             f"{platform}_{address}_{_settings_id(options)}",
             "deprecated_yaml_import_issue_already_configured",
-            {"platform": platform, "name": name, "id": address},
+            {
+                "platform": platform,
+                "name": name,
+                "id": address,
+                "device_class": options.get(CONF_DEVICE_CLASS, "none"),
+            },
         )
-        return
+        return True
 
     _async_create_issue(
         hass, f"deprecated_yaml_{platform}", "deprecated_yaml", {"platform": platform}
     )
+    return False
 
 
 @callback
