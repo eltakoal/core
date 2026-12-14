@@ -24,10 +24,12 @@ from homeassistant.components.enocean.const import (
     DEVICE_TYPE_ROCKER_SWITCH,
     SUBENTRY_TYPE_DEVICE,
 )
+from homeassistant.components.enocean.event import BUTTON_EVENT_TYPES
 from homeassistant.components.event import (
     ATTR_EVENT_TYPE,
     ATTR_EVENT_TYPES,
     DOMAIN as EVENT_DOMAIN,
+    ButtonEventType,
     EventDeviceClass,
 )
 from homeassistant.config_entries import (
@@ -128,10 +130,10 @@ async def test_button_reports_its_events(
         state.attributes[ATTR_FRIENDLY_NAME] == f"Living Room Button {button.upper()}"
     )
     assert state.attributes[ATTR_EVENT_TYPES] == [
-        "pressed",
-        "clicked",
-        "held",
-        "released",
+        ButtonEventType.PRESS_START,
+        ButtonEventType.SINGLE_PRESS,
+        ButtonEventType.LONG_PRESS_START,
+        ButtonEventType.LONG_PRESS_END,
     ]
     entity = entity_registry.async_get(entity_id)
     assert entity is not None
@@ -142,23 +144,51 @@ async def test_button_reports_its_events(
     state = hass.states.get(entity_id)
     assert state is not None
     assert state.state != STATE_UNKNOWN
-    assert state.attributes[ATTR_EVENT_TYPE] == "pressed"
+    assert state.attributes[ATTR_EVENT_TYPE] == ButtonEventType.PRESS_START
     # the other buttons were not pressed
     assert [
         hass.states.get(other).state for other in BUTTONS if other != entity_id
     ] == [STATE_UNKNOWN] * 3
 
 
-@pytest.mark.parametrize("event", ["pressed", "clicked", "held", "released"])
-async def test_event_types(hass: HomeAssistant, mock_gateway: Mock, event: str) -> None:
-    """Test that a button reports what the library makes of its telegrams."""
+@pytest.mark.parametrize(
+    ("event", "event_type"),
+    [
+        pytest.param("pressed", ButtonEventType.PRESS_START, id="pressed"),
+        pytest.param("clicked", ButtonEventType.SINGLE_PRESS, id="clicked"),
+        pytest.param("held", ButtonEventType.LONG_PRESS_START, id="held"),
+        pytest.param("released", ButtonEventType.LONG_PRESS_END, id="released"),
+    ],
+)
+async def test_event_types(
+    hass: HomeAssistant, mock_gateway: Mock, event: str, event_type: str
+) -> None:
+    """Test that what the library tells of a button is a standard button event type."""
     await _setup_rocker_switch(hass)
 
     await _observe(hass, mock_gateway, "b0", event)
 
     state = hass.states.get("event.living_room_button_b0")
     assert state is not None
-    assert state.attributes[ATTR_EVENT_TYPE] == event
+    assert state.attributes[ATTR_EVENT_TYPE] == event_type
+
+
+def test_every_event_of_the_library_has_an_event_type() -> None:
+    """Test that no button event of the library is dropped."""
+    assert set(BUTTON_EVENT_TYPES) == set(Observable.BUTTON_EVENT.possible_values)
+
+
+async def test_event_the_library_does_not_know_yet_is_left_out(
+    hass: HomeAssistant, mock_gateway: Mock
+) -> None:
+    """Test that an event without an event type does not break the entity."""
+    await _setup_rocker_switch(hass)
+
+    await _observe(hass, mock_gateway, "b0", "double_clicked")
+
+    state = hass.states.get("event.living_room_button_b0")
+    assert state is not None
+    assert state.state == STATE_UNKNOWN
 
 
 @pytest.mark.parametrize(
@@ -247,7 +277,7 @@ async def test_rocker_switch_from_yaml_has_its_binary_sensor_as_well(
     ]
     state = hass.states.get("event.living_room_button_b0")
     assert state is not None
-    assert state.attributes[ATTR_EVENT_TYPE] == "pressed"
+    assert state.attributes[ATTR_EVENT_TYPE] == ButtonEventType.PRESS_START
 
 
 async def test_event_follows_the_gateway_connection(
@@ -362,7 +392,7 @@ async def test_reloading_the_entry_keeps_the_buttons(
     await _observe(hass, mock_gateway, "a0", "clicked")
     state = hass.states.get("event.living_room_button_a0")
     assert state is not None
-    assert state.attributes[ATTR_EVENT_TYPE] == "clicked"
+    assert state.attributes[ATTR_EVENT_TYPE] == ButtonEventType.SINGLE_PRESS
 
 
 async def test_renaming_a_device_renames_its_buttons(

@@ -49,7 +49,7 @@
           "data_description": {
             "id": "The EnOcean ID of the device, as printed on it, for example FE:DC:BA:98."
           },
-          "description": "Add a rocker switch, such as a wall switch. Each of its four buttons gets an event entity, which tells whether the button was pressed, clicked, held or released.",
+          "description": "Add a rocker switch, such as a wall switch. Each of its four buttons gets an event entity, which tells when the button is pressed, and when a long press starts and ends.",
           "title": "Add an EnOcean device"
         }
       }
@@ -58,17 +58,7 @@
   "entity": {
     "event": {
       "button": {
-        "name": "Button {button}",
-        "state_attributes": {
-          "event_type": {
-            "state": {
-              "clicked": "Clicked",
-              "held": "Held",
-              "pressed": "Pressed",
-              "released": "Released"
-            }
-          }
-        }
+        "name": "Button {button}"
       }
     }
   },
