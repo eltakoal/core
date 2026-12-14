@@ -23,7 +23,13 @@ from homeassistant.components.enocean.const import (
     DEVICE_TYPE_ROCKER_SWITCH,
     SUBENTRY_TYPE_DEVICE,
 )
-from homeassistant.components.event import ATTR_EVENT_TYPE, DOMAIN as EVENT_DOMAIN
+from homeassistant.components.enocean.event import BUTTON_EVENT_TYPES
+from homeassistant.components.event import (
+    ATTR_EVENT_TYPE,
+    ATTR_EVENT_TYPES,
+    DOMAIN as EVENT_DOMAIN,
+    ButtonEventType,
+)
 from homeassistant.config_entries import ConfigSubentryData
 from homeassistant.const import (
     ATTR_DEVICE_CLASS,
@@ -110,11 +116,11 @@ async def test_rocker_button_reports_its_events(
     state = hass.states.get(entity_id)
     assert state.state == STATE_UNKNOWN
     assert state.attributes[ATTR_DEVICE_CLASS] == "button"
-    assert state.attributes["event_types"] == [
-        "pressed",
-        "clicked",
-        "held",
-        "released",
+    assert state.attributes[ATTR_EVENT_TYPES] == [
+        ButtonEventType.PRESS_START,
+        ButtonEventType.SINGLE_PRESS,
+        ButtonEventType.LONG_PRESS_START,
+        ButtonEventType.LONG_PRESS_END,
     ]
     assert entity_registry.async_get(entity_id).unique_id == (
         f"{DEVICE_ADDRESS}.{button}"
@@ -124,22 +130,48 @@ async def test_rocker_button_reports_its_events(
 
     state = hass.states.get(entity_id)
     assert state.state != STATE_UNKNOWN
-    assert state.attributes[ATTR_EVENT_TYPE] == "pressed"
+    assert state.attributes[ATTR_EVENT_TYPE] == ButtonEventType.PRESS_START
     # the other buttons were not pressed
     assert [
         hass.states.get(other).state for other in ROCKER_BUTTONS if other != entity_id
     ] == [STATE_UNKNOWN] * 3
 
 
-@pytest.mark.parametrize("event", ["pressed", "clicked", "held", "released"])
-async def test_event_types(hass: HomeAssistant, mock_gateway: Mock, event: str) -> None:
-    """Test that a button reports what the library makes of its telegrams."""
+@pytest.mark.parametrize(
+    ("event", "event_type"),
+    [
+        pytest.param("pressed", ButtonEventType.PRESS_START, id="pressed"),
+        pytest.param("clicked", ButtonEventType.SINGLE_PRESS, id="clicked"),
+        pytest.param("held", ButtonEventType.LONG_PRESS_START, id="held"),
+        pytest.param("released", ButtonEventType.LONG_PRESS_END, id="released"),
+    ],
+)
+async def test_event_types(
+    hass: HomeAssistant, mock_gateway: Mock, event: str, event_type: str
+) -> None:
+    """Test that what the library tells of a button is a standard button event type."""
     await _setup_device(hass, ROCKER)
 
     await _observe(hass, mock_gateway, "b0", event)
 
     state = hass.states.get("event.living_room_button_b0")
-    assert state.attributes[ATTR_EVENT_TYPE] == event
+    assert state.attributes[ATTR_EVENT_TYPE] == event_type
+
+
+def test_every_event_of_the_library_has_an_event_type() -> None:
+    """Test that no button event of the library is dropped."""
+    assert set(BUTTON_EVENT_TYPES) == set(Observable.BUTTON_EVENT.possible_values)
+
+
+async def test_event_the_library_does_not_know_yet_is_left_out(
+    hass: HomeAssistant, mock_gateway: Mock
+) -> None:
+    """Test that an event without an event type does not break the entity."""
+    await _setup_device(hass, ROCKER)
+
+    await _observe(hass, mock_gateway, "b0", "double_clicked")
+
+    assert hass.states.get("event.living_room_button_b0").state == STATE_UNKNOWN
 
 
 async def test_pushbutton_is_named_after_its_device(
@@ -156,7 +188,7 @@ async def test_pushbutton_is_named_after_its_device(
     await _observe(hass, mock_gateway, "button", "clicked")
 
     assert hass.states.get("event.living_room").attributes[ATTR_EVENT_TYPE] == (
-        "clicked"
+        ButtonEventType.SINGLE_PRESS
     )
 
 
@@ -207,7 +239,7 @@ async def test_rocker_switch_from_yaml_has_its_binary_sensor_as_well(
         {"id": [0xDE, 0xAD, 0xBE, 0xEF], "pushed": 1, "which": 0, "onoff": 0}
     ]
     state = hass.states.get("event.living_room_button_b0")
-    assert state.attributes[ATTR_EVENT_TYPE] == "pressed"
+    assert state.attributes[ATTR_EVENT_TYPE] == ButtonEventType.PRESS_START
 
 
 @pytest.mark.parametrize(

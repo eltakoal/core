@@ -4,7 +4,11 @@ from typing import override
 
 from enocean_async import DeviceAddress, DeviceType, Gateway, Observable, Observation
 
-from homeassistant.components.event import EventDeviceClass, EventEntity
+from homeassistant.components.event import (
+    ButtonEventType,
+    EventDeviceClass,
+    EventEntity,
+)
 from homeassistant.config_entries import ConfigSubentry
 from homeassistant.const import CONF_ID
 from homeassistant.core import HomeAssistant, callback
@@ -14,6 +18,16 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from . import EnOceanConfigEntry
 from .const import CONF_DEVICE_TYPE_ID, SIGNAL_DEVICE_ADDED, SUBENTRY_TYPE_DEVICE
 from .entity import EnOceanObservedEntity, device_address
+
+# What the library tells of a button, as the standard event types of a button.
+# It tells "clicked" when a button is let go before it counts as held, and
+# "released" only after it was held.
+BUTTON_EVENT_TYPES: dict[str, ButtonEventType] = {
+    "pressed": ButtonEventType.PRESS_START,
+    "clicked": ButtonEventType.SINGLE_PRESS,
+    "held": ButtonEventType.LONG_PRESS_START,
+    "released": ButtonEventType.LONG_PRESS_END,
+}
 
 
 async def async_setup_entry(
@@ -75,7 +89,7 @@ class EnOceanButtonEvent(EnOceanObservedEntity, EventEntity):
     """
 
     _attr_device_class = EventDeviceClass.BUTTON
-    _attr_event_types = list(Observable.BUTTON_EVENT.possible_values or ())
+    _attr_event_types = list(BUTTON_EVENT_TYPES.values())
     _attr_translation_key = "button"
 
     def __init__(
@@ -98,5 +112,6 @@ class EnOceanButtonEvent(EnOceanObservedEntity, EventEntity):
     @override
     def _update_from_observation(self, observation: Observation) -> None:
         """Report what the button did."""
-        if (event := observation.values.get(Observable.BUTTON_EVENT)) is not None:
-            self._trigger_event(event)
+        event = observation.values.get(Observable.BUTTON_EVENT)
+        if (event_type := BUTTON_EVENT_TYPES.get(event)) is not None:
+            self._trigger_event(event_type)

@@ -70,7 +70,7 @@
             "device_type_id": "The model of the device, or its EnOcean Equipment Profile (EEP), which its manual gives.",
             "id": "The EnOcean ID of the device, as printed on it, for example FE:DC:BA:98."
           },
-          "description": "Add a pushbutton or a rocker switch, such as a wall switch or a hand-held transmitter. It gets an event entity for each button, which reports when the button is pressed, clicked, held and released.",
+          "description": "Add a pushbutton or a rocker switch, such as a wall switch or a hand-held transmitter. It gets an event entity for each button, which tells when the button is pressed, and when a long press starts and ends.",
           "title": "Add a pushbutton or rocker switch"
         },
         "sensor": {
@@ -145,17 +145,7 @@
     },
     "event": {
       "button": {
-        "name": "Button {button}",
-        "state_attributes": {
-          "event_type": {
-            "state": {
-              "clicked": "Clicked",
-              "held": "Held",
-              "pressed": "Pressed",
-              "released": "Released"
-            }
-          }
-        }
+        "name": "Button {button}"
       }
     },
     "sensor": {
