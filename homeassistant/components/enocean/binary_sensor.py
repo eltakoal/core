@@ -36,6 +36,7 @@ from homeassistant.helpers.typing import ConfigType, DiscoveryInfoType
 from . import EnOceanConfigEntry
 from .const import (
     CONF_DEVICE_TYPE_ID,
+    CONF_FROM_YAML,
     DEVICE_TYPE_ROCKER_SWITCH,
     OBSERVED_BINARY_SENSORS,
     SIGNAL_DEVICE_ADDED,
@@ -113,6 +114,9 @@ async def async_setup_entry(
             return
         added_subentry_ids.add(subentry.subentry_id)
         if device_type_id == DEVICE_TYPE_ROCKER_SWITCH:
+            if not subentry.data.get(CONF_FROM_YAML):
+                # A rocker switch that was added in the UI has event entities only
+                return
             device_class = subentry.data.get(CONF_DEVICE_CLASS)
             async_add_entities(
                 [

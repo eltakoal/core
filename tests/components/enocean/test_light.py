@@ -22,6 +22,7 @@ from homeassistant.components.binary_sensor import DOMAIN as BINARY_SENSOR_DOMAI
 from homeassistant.components.enocean import DOMAIN
 from homeassistant.components.enocean.const import (
     CONF_DEVICE_TYPE_ID,
+    CONF_FROM_YAML,
     CONF_SENDER_SLOT,
     DEVICE_TYPE_ROCKER_SWITCH,
     SUBENTRY_TYPE_DEVICE,
@@ -446,7 +447,11 @@ async def test_yaml_binary_sensor_of_a_device_with_a_light(
 
     A binary sensor configured with the ID of the dimmer is imported as before.
     """
-    stored = {CONF_DEVICE_TYPE_ID: DEVICE_TYPE_ROCKER_SWITCH, "name": "Dimmer"}
+    stored = {
+        CONF_DEVICE_TYPE_ID: DEVICE_TYPE_ROCKER_SWITCH,
+        CONF_FROM_YAML: True,
+        "name": "Dimmer",
+    }
     config_entry = _config_entry(_stored_device(**stored, **STORED_LIGHT))
     config_entry.add_to_hass(hass)
 

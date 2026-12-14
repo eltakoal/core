@@ -38,6 +38,8 @@ ERROR_INVALID_DEVICE_ID = "invalid_device_id"
 ERROR_INVALID_DONGLE_PATH = "invalid_dongle_path"
 
 CONF_DEVICE_TYPE_ID = "device_type_id"
+# Set for a device that was imported from YAML: it keeps the binary sensor it had
+CONF_FROM_YAML = "from_yaml"
 # The entities a device got after it was added, for the readings it reports in
 # SIGNAL telegrams, such as its energy level
 CONF_SIGNAL_ENTITIES = "signal_entities"
@@ -62,8 +64,9 @@ DATA_YAML_SENDERS: HassKey[set[int]] = HassKey(f"{DOMAIN}_yaml_senders")
 SUBENTRY_TYPE_DEVICE = "device"
 
 # Device types of the enocean-async library
-# The rocker switch as YAML knew it. Besides the event entities of its buttons, it
-# has a binary sensor, which reads the telegrams itself and fires an event.
+# The rocker switch as YAML knew it. One that was imported from YAML has, besides the
+# event entities of its buttons, a binary sensor, which reads the telegrams itself and
+# fires an event.
 DEVICE_TYPE_ROCKER_SWITCH = "EEP/F6-02-01"
 # The telegrams of these devices are decoded by the library
 WATER_SENSOR_DEVICE_TYPES = ["ELTAKO/FWS81", "ELTAKO/FSM60B", "ELTAKO/FSM60B/A5-30-01"]

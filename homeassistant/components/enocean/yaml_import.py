@@ -14,7 +14,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import issue_registry as ir
 
 from . import EnOceanConfigEntry
-from .const import CONF_DEVICE_TYPE_ID, DOMAIN, SUBENTRY_TYPE_DEVICE
+from .const import CONF_DEVICE_TYPE_ID, CONF_FROM_YAML, DOMAIN, SUBENTRY_TYPE_DEVICE
 from .entity import device_address
 
 BREAKS_IN_HA_VERSION = "2027.7.0"
@@ -124,7 +124,7 @@ def async_import_yaml_device(
         return False
     entry, address, stored = target
 
-    device = {CONF_DEVICE_TYPE_ID: device_type_id, **options}
+    device = {CONF_DEVICE_TYPE_ID: device_type_id, CONF_FROM_YAML: True, **options}
     if stored is None:
         subentry = ConfigSubentry(
             data=MappingProxyType({CONF_ID: address, **device}),

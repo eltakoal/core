@@ -63,16 +63,14 @@
         },
         "rocker_switch": {
           "data": {
-            "device_class": "Device class",
             "device_type_id": "[%key:component::enocean::config_subentries::device::step::sensor::data::device_type_id%]",
             "id": "Device ID"
           },
           "data_description": {
-            "device_class": "Optional device class of the binary sensor. The binary sensor has no on/off state: what the switch does is reported by the `button_pressed` event.",
             "device_type_id": "The model of the device, or its EnOcean Equipment Profile (EEP), which its manual gives.",
             "id": "The EnOcean ID of the device, as printed on it, for example FE:DC:BA:98."
           },
-          "description": "Add a pushbutton or a rocker switch, such as a wall switch or a hand-held transmitter. It gets an event entity for each button, which reports when the button is pressed, clicked, held and released. The device type **EEP F6-02-01** also gets a binary sensor, which you can rename afterwards, and fires the `button_pressed` event, as the rocker switches configured in YAML do.",
+          "description": "Add a pushbutton or a rocker switch, such as a wall switch or a hand-held transmitter. It gets an event entity for each button, which reports when the button is pressed, clicked, held and released.",
           "title": "Add a pushbutton or rocker switch"
         },
         "sensor": {
@@ -232,11 +230,11 @@
   },
   "issues": {
     "deprecated_yaml": {
-      "description": "Configuring EnOcean devices under `{platform}` in YAML is being removed.\n\nSuccessfully imported devices are now stored in the EnOcean integration. If a separate repair issue reports that a device could not be imported, review that issue before removing the affected YAML entry.\n\nRemove the successfully imported entries with `platform: enocean` under `{platform}` from your `configuration.yaml` file and restart Home Assistant to fix this issue.",
+      "description": "Configuring EnOcean devices under `{platform}` in YAML is being removed.\n\nSuccessfully imported devices are now stored in the EnOcean integration. If a separate repair issue reports that a device could not be imported, review that issue before removing the affected YAML entry.\n\nAn imported rocker switch keeps its binary sensor and the `button_pressed` event until the YAML configuration is removed. It now also has an event entity for each of its buttons; use these in your automations from now on.\n\nRemove the successfully imported entries with `platform: enocean` under `{platform}` from your `configuration.yaml` file and restart Home Assistant to fix this issue.",
       "title": "The EnOcean {platform} YAML configuration is being removed"
     },
     "deprecated_yaml_import_issue_already_configured": {
-      "description": "The device {name} (device class: {device_class}) configured under `{platform}` in your `configuration.yaml` file has the ID {id}. A device with this ID is already set up in the EnOcean integration with other settings, and a device can only be set up once, so this entry could not be imported. Its entity keeps working until the YAML configuration is removed.\n\nRemove the entry from your `configuration.yaml` file and restart Home Assistant to fix this issue.",
+      "description": "The device {name} (device class: {device_class}) configured under `{platform}` in your `configuration.yaml` file has the ID {id}. A device with this ID is already set up in the EnOcean integration and differs from this entry. A device can only be set up once, so this entry could not be imported. Its entity keeps working until the YAML configuration is removed.\n\nRemove the entry from your `configuration.yaml` file and restart Home Assistant to fix this issue.",
       "title": "[%key:component::enocean::issues::deprecated_yaml_import_issue_invalid_id::title%]"
     },
     "deprecated_yaml_import_issue_entity_already_configured": {
@@ -261,39 +259,6 @@
     }
   },
   "selector": {
-    "binary_sensor_device_class": {
-      "options": {
-        "battery": "[%key:component::binary_sensor::entity_component::battery::name%]",
-        "battery_charging": "[%key:component::binary_sensor::entity_component::battery_charging::name%]",
-        "carbon_monoxide": "[%key:component::binary_sensor::entity_component::carbon_monoxide::name%]",
-        "cold": "[%key:component::binary_sensor::entity_component::cold::name%]",
-        "connectivity": "[%key:component::binary_sensor::entity_component::connectivity::name%]",
-        "door": "[%key:component::binary_sensor::entity_component::door::name%]",
-        "garage_door": "[%key:component::binary_sensor::entity_component::garage_door::name%]",
-        "gas": "[%key:component::binary_sensor::entity_component::gas::name%]",
-        "glass_break": "[%key:component::binary_sensor::entity_component::glass_break::name%]",
-        "heat": "[%key:component::binary_sensor::entity_component::heat::name%]",
-        "light": "[%key:component::binary_sensor::entity_component::light::name%]",
-        "lock": "[%key:component::binary_sensor::entity_component::lock::name%]",
-        "moisture": "[%key:component::binary_sensor::entity_component::moisture::name%]",
-        "motion": "[%key:component::binary_sensor::entity_component::motion::name%]",
-        "moving": "[%key:component::binary_sensor::entity_component::moving::name%]",
-        "occupancy": "[%key:component::binary_sensor::entity_component::occupancy::name%]",
-        "opening": "[%key:component::binary_sensor::entity_component::opening::name%]",
-        "plug": "[%key:component::binary_sensor::entity_component::plug::name%]",
-        "power": "[%key:component::binary_sensor::entity_component::power::name%]",
-        "presence": "[%key:component::binary_sensor::entity_component::presence::name%]",
-        "problem": "[%key:component::binary_sensor::entity_component::problem::name%]",
-        "running": "[%key:component::binary_sensor::entity_component::running::name%]",
-        "safety": "[%key:component::binary_sensor::entity_component::safety::name%]",
-        "smoke": "[%key:component::binary_sensor::entity_component::smoke::name%]",
-        "sound": "[%key:component::binary_sensor::entity_component::sound::name%]",
-        "tamper": "[%key:component::binary_sensor::entity_component::tamper::name%]",
-        "update": "[%key:component::binary_sensor::entity_component::update::name%]",
-        "vibration": "[%key:component::binary_sensor::entity_component::vibration::name%]",
-        "window": "[%key:component::binary_sensor::entity_component::window::name%]"
-      }
-    },
     "devices": {
       "options": {
         "manual": "Custom path"

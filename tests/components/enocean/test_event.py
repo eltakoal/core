@@ -19,6 +19,7 @@ from homeassistant.components.binary_sensor import DOMAIN as BINARY_SENSOR_DOMAI
 from homeassistant.components.enocean import DOMAIN
 from homeassistant.components.enocean.const import (
     CONF_DEVICE_TYPE_ID,
+    CONF_FROM_YAML,
     DEVICE_TYPE_ROCKER_SWITCH,
     SUBENTRY_TYPE_DEVICE,
 )
@@ -45,14 +46,20 @@ ROCKER_BUTTONS = [
 ]
 
 
-async def _setup_device(hass: HomeAssistant, device_type_id: str) -> MockConfigEntry:
+async def _setup_device(
+    hass: HomeAssistant, device_type_id: str, **data: Any
+) -> MockConfigEntry:
     """Set up a gateway with a stored device."""
     config_entry = MockConfigEntry(
         domain=DOMAIN,
         data={CONF_DEVICE: "/dev/ttyUSB0"},
         subentries_data=[
             ConfigSubentryData(
-                data={CONF_ID: DEVICE_ADDRESS, CONF_DEVICE_TYPE_ID: device_type_id},
+                data={
+                    CONF_ID: DEVICE_ADDRESS,
+                    CONF_DEVICE_TYPE_ID: device_type_id,
+                    **data,
+                },
                 subentry_type=SUBENTRY_TYPE_DEVICE,
                 title="Living Room",
                 unique_id=DEVICE_ADDRESS,
@@ -153,19 +160,21 @@ async def test_pushbutton_is_named_after_its_device(
     )
 
 
-async def test_generic_rocker_keeps_its_binary_sensor(
+async def test_rocker_switch_from_yaml_has_its_binary_sensor_as_well(
     hass: HomeAssistant,
     device_registry: dr.DeviceRegistry,
     entity_registry: er.EntityRegistry,
     mock_gateway: Mock,
 ) -> None:
-    """Test that a rocker switch as it came from YAML has both ways to report.
+    """Test that a rocker switch that was imported from YAML reports in both ways.
 
     Its binary sensor still fires the `button_pressed` event; besides, the
     library decodes it, so that it has the event entities of its buttons.
     """
     events = async_capture_events(hass, "button_pressed")
-    config_entry = await _setup_device(hass, DEVICE_TYPE_ROCKER_SWITCH)
+    config_entry = await _setup_device(
+        hass, DEVICE_TYPE_ROCKER_SWITCH, **{CONF_FROM_YAML: True}
+    )
 
     assert hass.states.async_entity_ids(BINARY_SENSOR_DOMAIN) == [
         "binary_sensor.living_room"
@@ -201,12 +210,30 @@ async def test_generic_rocker_keeps_its_binary_sensor(
     assert state.attributes[ATTR_EVENT_TYPE] == "pressed"
 
 
-@pytest.mark.usefixtures("mock_gateway")
-async def test_rocker_of_the_catalog_has_no_binary_sensor(hass: HomeAssistant) -> None:
-    """Test that only the rocker switch YAML knew gets the binary sensor."""
-    await _setup_device(hass, ROCKER)
+@pytest.mark.parametrize(
+    "device_type_id",
+    [
+        pytest.param(ROCKER, id="rocker_of_the_catalog"),
+        pytest.param(DEVICE_TYPE_ROCKER_SWITCH, id="generic_rocker_added_in_the_ui"),
+    ],
+)
+async def test_rocker_switch_added_in_the_ui_has_no_binary_sensor(
+    hass: HomeAssistant, mock_gateway: Mock, device_type_id: str
+) -> None:
+    """Test that only a rocker switch that came from YAML has the binary sensor.
+
+    Without it, nothing fires the `button_pressed` event either.
+    """
+    events = async_capture_events(hass, "button_pressed")
+    await _setup_device(hass, device_type_id)
 
     assert not hass.states.async_entity_ids(BINARY_SENSOR_DOMAIN)
+    assert sorted(hass.states.async_entity_ids(EVENT_DOMAIN)) == ROCKER_BUTTONS
+    mock_gateway.add_erp1_received_callback.call_args.args[0](
+        ERP1Telegram(RORG.RORG_RPS, b"\x70", EURID(DEVICE_ADDRESS), status=0x30)
+    )
+    await hass.async_block_till_done()
+    assert not events
 
 
 @pytest.mark.parametrize(

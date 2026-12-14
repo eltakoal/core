@@ -17,6 +17,7 @@ from homeassistant.components.binary_sensor import DOMAIN as BINARY_SENSOR_DOMAI
 from homeassistant.components.enocean import DOMAIN
 from homeassistant.components.enocean.const import (
     CONF_DEVICE_TYPE_ID,
+    CONF_FROM_YAML,
     CONF_SIGNAL_ENTITIES,
     DEVICE_TYPE_ROCKER_SWITCH,
     SUBENTRY_TYPE_DEVICE,
@@ -244,7 +245,9 @@ async def test_yaml_sensor_of_a_device_with_a_binary_sensor(
 ) -> None:
     """Test that a YAML sensor is added to the rocker switch with its ID."""
     config_entry = _config_entry(
-        _stored_device(**{CONF_DEVICE_TYPE_ID: DEVICE_TYPE_ROCKER_SWITCH})
+        _stored_device(
+            **{CONF_DEVICE_TYPE_ID: DEVICE_TYPE_ROCKER_SWITCH, CONF_FROM_YAML: True}
+        )
     )
     config_entry.add_to_hass(hass)
 
@@ -259,6 +262,7 @@ async def test_yaml_sensor_of_a_device_with_a_binary_sensor(
     assert subentry.data == {
         CONF_ID: DEVICE_ADDRESS,
         CONF_DEVICE_TYPE_ID: DEVICE_TYPE_ROCKER_SWITCH,
+        CONF_FROM_YAML: True,
         SENSOR_DOMAIN: {"windowhandle": {"name": "Window"}},
     }
     assert hass.states.async_entity_ids(SENSOR_DOMAIN) == ["sensor.windowhandle_window"]
@@ -306,6 +310,7 @@ async def test_yaml_binary_sensor_of_a_device_with_a_sensor(
     assert subentry.data == {
         CONF_ID: DEVICE_ADDRESS,
         CONF_DEVICE_TYPE_ID: DEVICE_TYPE_ROCKER_SWITCH,
+        CONF_FROM_YAML: True,
         "name": "Window",
         **yaml_options,
         **stored_sensor,
@@ -346,6 +351,7 @@ async def test_yaml_binary_sensor_of_a_device_is_not_imported_again(
     """Test that a binary sensor which joined a device is left as it is stored."""
     stored = {
         CONF_DEVICE_TYPE_ID: DEVICE_TYPE_ROCKER_SWITCH,
+        CONF_FROM_YAML: True,
         "name": "Window",
         SENSOR_DOMAIN: {"windowhandle": {"name": "Handle"}},
     }

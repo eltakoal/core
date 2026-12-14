@@ -18,7 +18,6 @@ from enocean_async import (
 import probatio
 
 from homeassistant.components import usb
-from homeassistant.components.binary_sensor import BinarySensorDeviceClass
 from homeassistant.components.usb import (
     human_readable_device_name,
     usb_unique_id_from_service_info,
@@ -30,9 +29,8 @@ from homeassistant.config_entries import (
     ConfigSubentryFlow,
     SubentryFlowResult,
 )
-from homeassistant.const import CONF_DEVICE, CONF_DEVICE_CLASS, CONF_ID
+from homeassistant.const import CONF_DEVICE, CONF_ID
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.data_entry_flow import Optional
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.selector import (
     BooleanSelector,
@@ -284,7 +282,7 @@ def _device_schema(
 
 
 # A pushbutton or rocker switch: the rocker switch as YAML knew it unless another
-# type is chosen. Only that one has a binary sensor, which can have a device class.
+# type is chosen.
 ROCKER_SWITCH_SCHEMA = probatio.Schema(
     {
         probatio.Required(
@@ -301,17 +299,6 @@ ROCKER_SWITCH_SCHEMA = probatio.Schema(
             sort=False,
         ),
         probatio.Required(CONF_ID): cv.string,
-        Optional(
-            CONF_DEVICE_CLASS,
-            visible={"field": CONF_DEVICE_TYPE_ID, "value": DEVICE_TYPE_ROCKER_SWITCH},
-        ): SelectSelector(
-            SelectSelectorConfig(
-                options=[cls.value for cls in BinarySensorDeviceClass],
-                mode=SelectSelectorMode.DROPDOWN,
-                translation_key="binary_sensor_device_class",
-                sort=True,
-            )
-        ),
     }
 )
 WATER_SENSOR_SCHEMA = _device_schema(
@@ -590,16 +577,15 @@ class EnOceanDeviceSubentryFlowHandler(ConfigSubentryFlow):
                     errors[CONF_ID] = "already_configured_device"
                 else:
                     device_type_id: str = user_input[CONF_DEVICE_TYPE_ID]
-                    data = {CONF_ID: address, CONF_DEVICE_TYPE_ID: device_type_id}
-                    if CONF_DEVICE_CLASS in user_input:
-                        data[CONF_DEVICE_CLASS] = user_input[CONF_DEVICE_CLASS]
                     name = (
                         "Rocker switch"
                         if device_type_id == DEVICE_TYPE_ROCKER_SWITCH
                         else _device_type_name(DEVICE_TYPES[device_type_id])
                     )
                     return self.async_create_entry(
-                        title=f"{name} {address}", data=data, unique_id=address
+                        title=f"{name} {address}",
+                        data={CONF_ID: address, CONF_DEVICE_TYPE_ID: device_type_id},
+                        unique_id=address,
                     )
 
         return self.async_show_form(
