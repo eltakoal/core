@@ -5,11 +5,9 @@ import glob
 from typing import Any, override
 
 from enocean_async import SerialProtocol, detect_serial_protocol
-from enocean_async.address import Address
 import probatio
 
 from homeassistant.components import usb
-from homeassistant.components.binary_sensor import BinarySensorDeviceClass
 from homeassistant.components.usb import (
     human_readable_device_name,
     usb_unique_id_from_service_info,
@@ -20,7 +18,7 @@ from homeassistant.config_entries import (
     ConfigSubentryFlow,
     SubentryFlowResult,
 )
-from homeassistant.const import CONF_DEVICE, CONF_DEVICE_CLASS, CONF_ID
+from homeassistant.const import CONF_DEVICE, CONF_ID
 from homeassistant.core import callback
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.selector import (
@@ -42,6 +40,7 @@ from .const import (
     MANUFACTURER,
     SUBENTRY_TYPE_DEVICE,
 )
+from .entity import device_address
 
 MANUAL_SCHEMA = probatio.Schema(
     {
@@ -49,19 +48,7 @@ MANUAL_SCHEMA = probatio.Schema(
     }
 )
 
-DEVICE_SCHEMA = probatio.Schema(
-    {
-        probatio.Required(CONF_ID): cv.string,
-        probatio.Optional(CONF_DEVICE_CLASS): SelectSelector(
-            SelectSelectorConfig(
-                options=[cls.value for cls in BinarySensorDeviceClass],
-                mode=SelectSelectorMode.DROPDOWN,
-                translation_key="binary_sensor_device_class",
-                sort=True,
-            )
-        ),
-    }
-)
+DEVICE_SCHEMA = probatio.Schema({probatio.Required(CONF_ID): cv.string})
 
 
 ENOCEAN_DONGLE_GLOBS = ["/dev/tty*FTOA2PV*", "/dev/serial/by-id/*EnOcean*"]
@@ -250,7 +237,7 @@ class EnOceanDeviceSubentryFlowHandler(ConfigSubentryFlow):
         errors: dict[str, str] = {}
         if user_input is not None:
             try:
-                address = str(Address(user_input[CONF_ID]))
+                address = str(device_address(user_input[CONF_ID]))
             except ValueError:
                 errors[CONF_ID] = ERROR_INVALID_DEVICE_ID
             else:
@@ -260,14 +247,13 @@ class EnOceanDeviceSubentryFlowHandler(ConfigSubentryFlow):
                 ):
                     errors[CONF_ID] = "already_configured_device"
                 else:
-                    data = {
-                        CONF_ID: address,
-                        CONF_DEVICE_TYPE_ID: DEVICE_TYPE_ROCKER_SWITCH,
-                    }
-                    if CONF_DEVICE_CLASS in user_input:
-                        data[CONF_DEVICE_CLASS] = user_input[CONF_DEVICE_CLASS]
                     return self.async_create_entry(
-                        title=f"Rocker switch {address}", data=data, unique_id=address
+                        title=f"Rocker switch {address}",
+                        data={
+                            CONF_ID: address,
+                            CONF_DEVICE_TYPE_ID: DEVICE_TYPE_ROCKER_SWITCH,
+                        },
+                        unique_id=address,
                     )
 
         return self.async_show_form(

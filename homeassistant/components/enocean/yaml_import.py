@@ -10,7 +10,7 @@ from homeassistant.const import CONF_DEVICE_CLASS, CONF_ID, Platform
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import issue_registry as ir
 
-from .const import CONF_DEVICE_TYPE_ID, DOMAIN, SUBENTRY_TYPE_DEVICE
+from .const import CONF_DEVICE_TYPE_ID, CONF_FROM_YAML, DOMAIN, SUBENTRY_TYPE_DEVICE
 
 BREAKS_IN_HA_VERSION = "2027.7.0"
 
@@ -74,7 +74,12 @@ def async_import_yaml_device(
         return False
 
     entry = entries[0]
-    data = {CONF_ID: address, CONF_DEVICE_TYPE_ID: device_type_id, **options}
+    data = {
+        CONF_ID: address,
+        CONF_DEVICE_TYPE_ID: device_type_id,
+        CONF_FROM_YAML: True,
+        **options,
+    }
     stored = next(
         (
             subentry

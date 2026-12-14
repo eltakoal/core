@@ -15,9 +15,11 @@ from homeassistant.components.binary_sensor import DOMAIN as BINARY_SENSOR_DOMAI
 from homeassistant.components.enocean import DOMAIN
 from homeassistant.components.enocean.const import (
     CONF_DEVICE_TYPE_ID,
+    CONF_FROM_YAML,
     DEVICE_TYPE_ROCKER_SWITCH,
     SUBENTRY_TYPE_DEVICE,
 )
+from homeassistant.components.event import DOMAIN as EVENT_DOMAIN
 from homeassistant.config_entries import (
     SOURCE_IGNORE,
     ConfigSubentry,
@@ -50,10 +52,24 @@ def _yaml_config(**options: Any) -> dict[str, Any]:
     }
 
 
-def _stored_device(device_type_id: str, title: str = "button") -> ConfigSubentryData:
-    """Return a device as it is stored in the config entry."""
+def _stored_device(
+    title: str = "button",
+    *,
+    from_yaml: bool = True,
+    device_type_id: str = DEVICE_TYPE_ROCKER_SWITCH,
+) -> ConfigSubentryData:
+    """Return a device as it is stored in the config entry, a rocker switch by default.
+
+    One that was imported from YAML is marked; one added in the UI is not.
+    """
+    data: dict[str, Any] = {
+        CONF_ID: DEVICE_ADDRESS,
+        CONF_DEVICE_TYPE_ID: device_type_id,
+    }
+    if from_yaml:
+        data[CONF_FROM_YAML] = True
     return ConfigSubentryData(
-        data={CONF_ID: DEVICE_ADDRESS, CONF_DEVICE_TYPE_ID: device_type_id},
+        data=data,
         subentry_type=SUBENTRY_TYPE_DEVICE,
         title=title,
         unique_id=DEVICE_ADDRESS,
@@ -142,6 +158,7 @@ async def test_yaml_binary_sensor_is_imported(
     assert subentry.data == {
         CONF_ID: DEVICE_ADDRESS,
         CONF_DEVICE_TYPE_ID: DEVICE_TYPE_ROCKER_SWITCH,
+        CONF_FROM_YAML: True,
         **yaml_options,
     }
 
@@ -153,6 +170,8 @@ async def test_yaml_binary_sensor_is_imported(
     state = hass.states.get("binary_sensor.button")
     assert state is not None
     assert state.attributes.get(ATTR_DEVICE_CLASS) == yaml_options.get("device_class")
+    # the library decodes the device as well: its buttons are event entities
+    assert len(hass.states.async_entity_ids(EVENT_DOMAIN)) == 4
 
     assert issue_registry.async_get_issue(DOMAIN, "deprecated_yaml_binary_sensor")
 
@@ -178,7 +197,9 @@ async def test_yaml_import_keeps_the_existing_entity(
     entities = er.async_entries_for_config_entry(
         entity_registry, mock_config_entry.entry_id
     )
-    assert [entity.entity_id for entity in entities] == ["binary_sensor.hallway_switch"]
+    assert [
+        entity.entity_id for entity in entities if entity.domain == BINARY_SENSOR_DOMAIN
+    ] == ["binary_sensor.hallway_switch"]
     assert hass.states.get("binary_sensor.hallway_switch") is not None
     assert len(hass.states.async_entity_ids(BINARY_SENSOR_DOMAIN)) == 1
 
@@ -188,7 +209,7 @@ async def test_yaml_import_is_not_repeated(
     hass: HomeAssistant, issue_registry: ir.IssueRegistry
 ) -> None:
     """Test that a device is left as it is when its YAML is still there."""
-    config_entry = _config_entry(_stored_device(DEVICE_TYPE_ROCKER_SWITCH, "renamed"))
+    config_entry = _config_entry(_stored_device("renamed"))
     config_entry.add_to_hass(hass)
 
     assert await async_setup_component(hass, BINARY_SENSOR_DOMAIN, _yaml_config())
@@ -236,22 +257,26 @@ async def test_yaml_import_with_invalid_id(
 
 
 @pytest.mark.parametrize(
-    ("device_type_id", "expected_entity_ids"),
+    ("device", "expected_entity_ids"),
     [
+        pytest.param({}, ["binary_sensor.button"], id="rocker_switch_from_yaml"),
+        pytest.param({"from_yaml": False}, [], id="rocker_switch_added_in_the_ui"),
         pytest.param(
-            DEVICE_TYPE_ROCKER_SWITCH, ["binary_sensor.button"], id="rocker_switch"
+            {"device_type_id": "EEP/A5-02-05"}, [], id="other_device_type_from_yaml"
         ),
-        pytest.param("EEP/A5-02-05", [], id="other_device_type"),
     ],
 )
 async def test_binary_sensor_of_stored_device(
     hass: HomeAssistant,
     mock_gateway: Mock,
-    device_type_id: str,
+    device: dict[str, Any],
     expected_entity_ids: list[str],
 ) -> None:
-    """Test that a stored rocker switch gets a binary sensor without any YAML."""
-    config_entry = _config_entry(_stored_device(device_type_id))
+    """Test that only a rocker switch from YAML keeps its binary sensor and event.
+
+    It has them without any YAML left; one added in the UI has event entities only.
+    """
+    config_entry = _config_entry(_stored_device(**device))
     config_entry.add_to_hass(hass)
 
     await hass.config_entries.async_setup(config_entry.entry_id)
@@ -300,7 +325,7 @@ async def test_removing_a_device_removes_its_binary_sensor(
     hass: HomeAssistant, entity_registry: er.EntityRegistry, mock_gateway: Mock
 ) -> None:
     """Test that the entity of a removed device goes without reloading the entry."""
-    config_entry = _config_entry(_stored_device(DEVICE_TYPE_ROCKER_SWITCH))
+    config_entry = _config_entry(_stored_device())
     config_entry.add_to_hass(hass)
     await hass.config_entries.async_setup(config_entry.entry_id)
     await hass.async_block_till_done()
@@ -316,21 +341,11 @@ async def test_removing_a_device_removes_its_binary_sensor(
     mock_gateway.stop.assert_not_called()
 
 
-@pytest.mark.parametrize(
-    ("device_type_id", "expected_names"),
-    [
-        pytest.param(DEVICE_TYPE_ROCKER_SWITCH, ["hall button"], id="rocker_switch"),
-        pytest.param("EEP/A5-02-05", [], id="device_without_binary_sensor"),
-    ],
-)
 async def test_renaming_a_device_renames_its_binary_sensor(
-    hass: HomeAssistant,
-    mock_gateway: Mock,
-    device_type_id: str,
-    expected_names: list[str],
+    hass: HomeAssistant, mock_gateway: Mock
 ) -> None:
     """Test that a renamed device renames its entity without reloading the entry."""
-    config_entry = _config_entry(_stored_device(device_type_id))
+    config_entry = _config_entry(_stored_device())
     config_entry.add_to_hass(hass)
     await hass.config_entries.async_setup(config_entry.entry_id)
     await hass.async_block_till_done()
@@ -344,7 +359,7 @@ async def test_renaming_a_device_renames_its_binary_sensor(
     assert [
         state.attributes[ATTR_FRIENDLY_NAME]
         for state in hass.states.async_all(BINARY_SENSOR_DOMAIN)
-    ] == expected_names
+    ] == ["hall button"]
     assert mock_gateway.start.call_count == 1
     mock_gateway.stop.assert_not_called()
 
@@ -353,11 +368,12 @@ async def test_renaming_a_device_renames_its_binary_sensor(
 async def test_renaming_a_device_leaves_the_other_devices(hass: HomeAssistant) -> None:
     """Test that a rename reaches only the binary sensor of the renamed device."""
     config_entry = _config_entry(
-        _stored_device(DEVICE_TYPE_ROCKER_SWITCH),
+        _stored_device(),
         ConfigSubentryData(
             data={
                 CONF_ID: "DE:AD:BE:00",
                 CONF_DEVICE_TYPE_ID: DEVICE_TYPE_ROCKER_SWITCH,
+                CONF_FROM_YAML: True,
             },
             subentry_type=SUBENTRY_TYPE_DEVICE,
             title="other button",
@@ -391,7 +407,7 @@ async def test_renaming_a_device_with_a_disabled_binary_sensor(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """Test that a disabled binary sensor, which is not added, is not renamed."""
-    config_entry = _config_entry(_stored_device(DEVICE_TYPE_ROCKER_SWITCH))
+    config_entry = _config_entry(_stored_device())
     config_entry.add_to_hass(hass)
     entity_registry.async_get_or_create(
         BINARY_SENSOR_DOMAIN,
@@ -548,7 +564,7 @@ async def test_yaml_sensor_that_is_not_imported_keeps_working(
     hass: HomeAssistant, mock_gateway: Mock
 ) -> None:
     """Test that a YAML sensor of a stored device still fires its button event."""
-    config_entry = _config_entry(_stored_device(DEVICE_TYPE_ROCKER_SWITCH))
+    config_entry = _config_entry(_stored_device())
     config_entry.add_to_hass(hass)
 
     assert await async_setup_component(
@@ -583,7 +599,7 @@ async def test_yaml_sensor_that_is_not_imported_keeps_the_existing_entity(
         "3735928559-door",
         suggested_object_id="hallway_door",
     )
-    config_entry = _config_entry(_stored_device(DEVICE_TYPE_ROCKER_SWITCH))
+    config_entry = _config_entry(_stored_device())
     config_entry.add_to_hass(hass)
 
     assert await async_setup_component(
@@ -598,6 +614,39 @@ async def test_yaml_sensor_that_is_not_imported_keeps_the_existing_entity(
     entity = entity_registry.async_get("binary_sensor.hallway_door")
     assert entity is not None
     assert entity.config_entry_id is None
+
+
+@pytest.mark.usefixtures("mock_gateway")
+async def test_yaml_sensor_of_a_rocker_switch_that_was_added_in_the_ui(
+    hass: HomeAssistant,
+    entity_registry: er.EntityRegistry,
+    issue_registry: ir.IssueRegistry,
+) -> None:
+    """Test that a YAML entry does not turn a device from the UI into one from YAML.
+
+    The device keeps its event entities and gets no binary sensor; the YAML entry
+    keeps its own entity and is reported as not imported.
+    """
+    config_entry = _config_entry(_stored_device(from_yaml=False))
+    config_entry.add_to_hass(hass)
+
+    assert await async_setup_component(hass, BINARY_SENSOR_DOMAIN, _yaml_config())
+    await hass.async_block_till_done()
+
+    (subentry,) = config_entry.subentries.values()
+    assert CONF_FROM_YAML not in subentry.data
+    assert hass.states.async_entity_ids(BINARY_SENSOR_DOMAIN) == [
+        "binary_sensor.button"
+    ]
+    entity = entity_registry.async_get("binary_sensor.button")
+    assert entity is not None
+    assert entity.config_entry_id is None
+    assert len(hass.states.async_entity_ids(EVENT_DOMAIN)) == 4
+    assert issue_registry.async_get_issue(
+        DOMAIN,
+        f"deprecated_yaml_import_issue_already_configured_binary_sensor_{DEVICE_ADDRESS}_none",
+    )
+    assert not issue_registry.async_get_issue(DOMAIN, "deprecated_yaml_binary_sensor")
 
 
 @pytest.mark.usefixtures("mock_gateway")
@@ -617,6 +666,7 @@ async def test_device_added_while_the_platforms_are_set_up(
                     {
                         CONF_ID: DEVICE_ADDRESS,
                         CONF_DEVICE_TYPE_ID: DEVICE_TYPE_ROCKER_SWITCH,
+                        CONF_FROM_YAML: True,
                     }
                 ),
                 subentry_type=SUBENTRY_TYPE_DEVICE,
@@ -636,3 +686,4 @@ async def test_device_added_while_the_platforms_are_set_up(
     assert hass.states.async_entity_ids(BINARY_SENSOR_DOMAIN) == [
         "binary_sensor.button"
     ]
+    assert len(hass.states.async_entity_ids(EVENT_DOMAIN)) == 4

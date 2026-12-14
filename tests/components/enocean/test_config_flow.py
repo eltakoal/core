@@ -2,7 +2,7 @@
 
 from unittest.mock import AsyncMock, Mock, patch
 
-from enocean_async import EURID, SerialProtocol
+from enocean_async import DEVICE_TYPES, EURID, BaseAddress, SerialProtocol
 from enocean_async.protocol.erp1.rorg import RORG
 from enocean_async.protocol.erp1.telegram import ERP1Telegram
 import pytest
@@ -18,6 +18,7 @@ from homeassistant.components.enocean.const import (
     MANUFACTURER,
     SUBENTRY_TYPE_DEVICE,
 )
+from homeassistant.components.event import DOMAIN as EVENT_DOMAIN
 from homeassistant.config_entries import (
     SOURCE_IMPORT,
     SOURCE_USB,
@@ -25,12 +26,7 @@ from homeassistant.config_entries import (
     ConfigEntryState,
     ConfigSubentryData,
 )
-from homeassistant.const import (
-    ATTR_DEVICE_CLASS,
-    CONF_DEVICE,
-    CONF_DEVICE_CLASS,
-    CONF_ID,
-)
+from homeassistant.const import CONF_DEVICE, CONF_ID
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers.service_info.usb import UsbServiceInfo
@@ -460,26 +456,19 @@ async def _start_add_device_flow(hass: HomeAssistant, config_entry: MockConfigEn
     return result
 
 
-@pytest.mark.parametrize(
-    ("options", "device_class"),
-    [
-        pytest.param({}, None, id="without_device_class"),
-        pytest.param({CONF_DEVICE_CLASS: "door"}, "door", id="with_device_class"),
-    ],
-)
+def _button_events(device: str) -> list[str]:
+    """Return the entity IDs of the buttons of a rocker switch."""
+    return [f"event.{device}_button_{button}" for button in ("a0", "a1", "b0", "b1")]
+
+
 async def test_add_device(
-    hass: HomeAssistant,
-    mock_config_entry: MockConfigEntry,
-    mock_gateway: Mock,
-    options: dict[str, str],
-    device_class: str | None,
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry, mock_gateway: Mock
 ) -> None:
-    """Test that a rocker switch added in the UI gets its binary sensor."""
+    """Test that a rocker switch added in the UI gets an event entity per button."""
     result = await _start_add_device_flow(hass, mock_config_entry)
 
     result = await hass.config_entries.subentries.async_configure(
-        result["flow_id"],
-        user_input={CONF_ID: "de:ad:be:ef", **options},
+        result["flow_id"], user_input={CONF_ID: "de:ad:be:ef"}
     )
     await hass.async_block_till_done()
 
@@ -491,30 +480,56 @@ async def test_add_device(
     assert subentry.data == {
         CONF_ID: "DE:AD:BE:EF",
         CONF_DEVICE_TYPE_ID: DEVICE_TYPE_ROCKER_SWITCH,
-        **options,
     }
 
-    state = hass.states.get("binary_sensor.rocker_switch_de_ad_be_ef")
-    assert state is not None
-    assert state.attributes.get(ATTR_DEVICE_CLASS) == device_class
-
+    # the library decodes the device
+    mock_gateway.add_device.assert_called_once_with(
+        EURID("DE:AD:BE:EF"), DEVICE_TYPES[DEVICE_TYPE_ROCKER_SWITCH]
+    )
+    assert sorted(hass.states.async_entity_ids(EVENT_DOMAIN)) == _button_events(
+        "rocker_switch_de_ad_be_ef"
+    )
+    # only a rocker switch that came from YAML has a binary sensor and its event
+    assert not hass.states.async_entity_ids(BINARY_SENSOR_DOMAIN)
     events = async_capture_events(hass, "button_pressed")
     mock_gateway.add_erp1_received_callback.call_args.args[0](
         ERP1Telegram(RORG.RORG_RPS, b"\x70", EURID("DE:AD:BE:EF"), 0x30)
     )
     await hass.async_block_till_done()
-    assert len(events) == 1
+    assert not events
 
     # the gateway keeps running: the serial port is not closed and opened again
     assert mock_gateway.start.call_count == 1
     mock_gateway.stop.assert_not_called()
 
 
+async def test_add_device_that_sends_from_a_base_address(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry, mock_gateway: Mock
+) -> None:
+    """Test that a device can have an address from the ID range of a gateway."""
+    result = await _start_add_device_flow(hass, mock_config_entry)
+
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"], user_input={CONF_ID: "FF:80:00:01"}
+    )
+    await hass.async_block_till_done()
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    (subentry,) = mock_config_entry.subentries.values()
+    assert subentry.unique_id == "FF:80:00:01"
+    mock_gateway.add_device.assert_called_once_with(
+        BaseAddress("FF:80:00:01"), DEVICE_TYPES[DEVICE_TYPE_ROCKER_SWITCH]
+    )
+    assert sorted(hass.states.async_entity_ids(EVENT_DOMAIN)) == _button_events(
+        "rocker_switch_ff_80_00_01"
+    )
+
+
 @pytest.mark.usefixtures("mock_gateway")
 async def test_add_several_devices(
     hass: HomeAssistant, mock_config_entry: MockConfigEntry
 ) -> None:
-    """Test that every added device gets one binary sensor."""
+    """Test that every added device gets its own event entities."""
     result = await _start_add_device_flow(hass, mock_config_entry)
     await hass.config_entries.subentries.async_configure(
         result["flow_id"], user_input={CONF_ID: "DE:AD:BE:01"}
@@ -530,9 +545,9 @@ async def test_add_several_devices(
     )
     await hass.async_block_till_done()
 
-    assert sorted(hass.states.async_entity_ids(BINARY_SENSOR_DOMAIN)) == [
-        "binary_sensor.rocker_switch_de_ad_be_01",
-        "binary_sensor.rocker_switch_de_ad_be_02",
+    assert sorted(hass.states.async_entity_ids(EVENT_DOMAIN)) == [
+        *_button_events("rocker_switch_de_ad_be_01"),
+        *_button_events("rocker_switch_de_ad_be_02"),
     ]
 
 
@@ -544,6 +559,7 @@ async def test_add_several_devices(
         pytest.param("DE:AD:BE:EF:00", id="five_bytes"),
         pytest.param("GG:AD:BE:EF", id="no_hex"),
         pytest.param("DEADBEEF", id="no_colons"),
+        pytest.param("FF:FF:FF:FF", id="broadcast_address"),
     ],
 )
 @pytest.mark.usefixtures("mock_gateway")
@@ -567,7 +583,11 @@ async def test_add_device_with_invalid_id(
     await hass.async_block_till_done()
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert hass.states.get("binary_sensor.rocker_switch_de_ad_be_ef") is not None
+    (subentry,) = mock_config_entry.subentries.values()
+    assert subentry.unique_id == "DE:AD:BE:EF"
+    assert sorted(hass.states.async_entity_ids(EVENT_DOMAIN)) == _button_events(
+        "rocker_switch_de_ad_be_ef"
+    )
 
 
 @pytest.mark.parametrize(
@@ -613,7 +633,13 @@ async def test_add_device_that_is_already_configured(
     await hass.async_block_till_done()
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert sorted(hass.states.async_entity_ids(BINARY_SENSOR_DOMAIN)) == [
-        "binary_sensor.existing",
-        "binary_sensor.rocker_switch_de_ad_be_01",
+    assert sorted(
+        subentry.unique_id for subentry in config_entry.subentries.values()
+    ) == [
+        "DE:AD:BE:01",
+        "DE:AD:BE:EF",
+    ]
+    assert sorted(hass.states.async_entity_ids(EVENT_DOMAIN)) == [
+        *_button_events("existing"),
+        *_button_events("rocker_switch_de_ad_be_01"),
     ]
