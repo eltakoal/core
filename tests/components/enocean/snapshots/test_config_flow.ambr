@@ -218,7 +218,7 @@
       'value': 'ELTAKO/FB65B',
     }),
     dict({
-      'label': 'Eltako FBHT55ESB – Wireless motion brightness temperature sensor in E-Design55 with solar cells and battery (protocol A5-08-01 FBH, the factory setting, or A5-08-01 EnOcean); after changing the protocol in its menu, add it again with the matching entry',
+      'label': 'Eltako FBHT55ESB – Wireless motion brightness temperature sensor in E-Design55 with solar cells and battery (protocol A5-08-01 FBH, the factory setting, or A5-08-01 EnOcean)',
       'value': 'ELTAKO/FBHT55ESB',
     }),
     dict({
