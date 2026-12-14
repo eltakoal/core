@@ -22,9 +22,8 @@ from homeassistant.components.enocean.const import (
     SUBENTRY_TYPE_DEVICE,
 )
 from homeassistant.components.sensor import (
-    ATTR_OPTIONS,
-    ATTR_STATE_CLASS,
     DOMAIN as SENSOR_DOMAIN,
+    SensorEntityCapabilityAttribute,
 )
 from homeassistant.config_entries import ConfigSubentryData
 from homeassistant.const import (
@@ -902,7 +901,7 @@ async def test_acceleration_sensors_report_their_own_axis(
     assert z_axis.state == "-0.95"
     assert z_axis.attributes[ATTR_UNIT_OF_MEASUREMENT] == "g"
     # no long-term statistics, which would take "g" for grams
-    assert ATTR_STATE_CLASS not in z_axis.attributes
+    assert SensorEntityCapabilityAttribute.STATE_CLASS not in z_axis.attributes
 
 
 ENERGY_LEVEL = "sensor.living_room_energy_level"
@@ -939,7 +938,7 @@ async def _add_entity(
             {
                 ATTR_DEVICE_CLASS: "battery",
                 ATTR_UNIT_OF_MEASUREMENT: "%",
-                ATTR_STATE_CLASS: "measurement",
+                SensorEntityCapabilityAttribute.STATE_CLASS: "measurement",
             },
             id="energy_level",
         ),
@@ -951,7 +950,7 @@ async def _add_entity(
             {
                 ATTR_DEVICE_CLASS: "battery",
                 ATTR_UNIT_OF_MEASUREMENT: "%",
-                ATTR_STATE_CLASS: "measurement",
+                SensorEntityCapabilityAttribute.STATE_CLASS: "measurement",
             },
             id="backup_battery",
         ),
@@ -962,7 +961,13 @@ async def _add_entity(
             "good",
             {
                 ATTR_DEVICE_CLASS: "enum",
-                ATTR_OPTIONS: ["very_good", "good", "average", "bad", "very_bad"],
+                SensorEntityCapabilityAttribute.OPTIONS: [
+                    "very_good",
+                    "good",
+                    "average",
+                    "bad",
+                    "very_bad",
+                ],
             },
             id="harvester",
         ),

@@ -22,7 +22,7 @@ from pytest_homeassistant.common import MockConfigEntry, async_capture_events
 from syrupy.assertion import SnapshotAssertion
 
 from homeassistant.components.binary_sensor import DOMAIN as BINARY_SENSOR_DOMAIN
-from homeassistant.components.button import DOMAIN as BUTTON_DOMAIN, SERVICE_PRESS
+from homeassistant.components.button import DOMAIN as BUTTON_DOMAIN, ButtonService
 from homeassistant.components.enocean.config_flow import (
     CONF_TEACH_IN_LATER,
     EnOceanFlowHandler,
@@ -55,12 +55,12 @@ from homeassistant.config_entries import (
 )
 from homeassistant.const import (
     ATTR_DEVICE_CLASS,
-    ATTR_ENTITY_ID,
     CONF_DEVICE,
     CONF_DEVICE_CLASS,
     CONF_ID,
     STATE_UNAVAILABLE,
     STATE_UNKNOWN,
+    TargetKey,
 )
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType, InvalidData
@@ -2109,8 +2109,8 @@ async def test_actuator_added_for_later_is_taught_in_with_its_button(
 
     await hass.services.async_call(
         BUTTON_DOMAIN,
-        SERVICE_PRESS,
-        {ATTR_ENTITY_ID: "button.eltako_fud61npn_de_ad_be_ef_teach_in"},
+        ButtonService.PRESS,
+        {TargetKey.ENTITY_ID: "button.eltako_fud61npn_de_ad_be_ef_teach_in"},
         blocking=True,
     )
 

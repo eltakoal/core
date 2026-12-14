@@ -15,7 +15,7 @@ from enocean_async.protocol.esp3.response import ResponseCode, ResponseTelegram
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
 
-from homeassistant.components.button import DOMAIN as BUTTON_DOMAIN, SERVICE_PRESS
+from homeassistant.components.button import DOMAIN as BUTTON_DOMAIN, ButtonService
 from homeassistant.components.enocean import DOMAIN
 from homeassistant.components.enocean.const import (
     CONF_DEVICE_TYPE_ID,
@@ -26,12 +26,12 @@ from homeassistant.components.enocean.const import (
 from homeassistant.components.light import DOMAIN as LIGHT_DOMAIN
 from homeassistant.config_entries import ConfigSubentryData
 from homeassistant.const import (
-    ATTR_ENTITY_ID,
     CONF_DEVICE,
     CONF_ID,
     STATE_UNAVAILABLE,
     STATE_UNKNOWN,
     EntityCategory,
+    TargetKey,
 )
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
@@ -71,7 +71,10 @@ async def _setup_actuator(hass: HomeAssistant, device_type_id: str) -> MockConfi
 async def _press(hass: HomeAssistant) -> None:
     """Press the button that teaches the actuator in."""
     await hass.services.async_call(
-        BUTTON_DOMAIN, SERVICE_PRESS, {ATTR_ENTITY_ID: TEACH_IN}, blocking=True
+        BUTTON_DOMAIN,
+        ButtonService.PRESS,
+        {TargetKey.ENTITY_ID: TEACH_IN},
+        blocking=True,
     )
 
 

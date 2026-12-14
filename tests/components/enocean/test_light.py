@@ -27,10 +27,12 @@ from homeassistant.components.enocean.const import (
     SUBENTRY_TYPE_DEVICE,
 )
 from homeassistant.components.light import (
-    ATTR_BRIGHTNESS,
-    ATTR_SUPPORTED_COLOR_MODES,
     DOMAIN as LIGHT_DOMAIN,
     ColorMode,
+    LightEntityCapabilityAttribute,
+    LightEntityStateAttribute,
+    LightService,
+    LightServiceArgument,
 )
 from homeassistant.config_entries import ConfigSubentryData
 from homeassistant.const import (
@@ -43,6 +45,7 @@ from homeassistant.const import (
     STATE_OFF,
     STATE_ON,
     STATE_UNKNOWN,
+    TargetKey,
 )
 from homeassistant.core import HomeAssistant, State
 from homeassistant.exceptions import HomeAssistantError
@@ -55,26 +58,23 @@ DEVICE_ID = [0xDE, 0xAD, 0xBE, 0xEF]
 DEVICE_ADDRESS = "DE:AD:BE:EF"
 SENDER_ID = [0xFF, 0x80, 0x00, 0x01]
 DIMMER = "ELTAKO/FUD61NPN"
+LIGHT_CONFIG = {
+    LIGHT_DOMAIN: [
+        {
+            "platform": DOMAIN,
+            "id": [0xFF, 0x80, 0x00, 0x02],
+            "sender_id": [0xFF, 0x80, 0x00, 0x01],
+            "name": "dimmer",
+        }
+    ]
+}
 
 
 async def test_dimmer_status(
     hass: HomeAssistant, receive_telegram: TelegramReceiver
 ) -> None:
     """Test that a dimming telegram from a base address updates the light."""
-    assert await async_setup_component(
-        hass,
-        LIGHT_DOMAIN,
-        {
-            LIGHT_DOMAIN: [
-                {
-                    "platform": DOMAIN,
-                    "id": [0xFF, 0x80, 0x00, 0x02],
-                    "sender_id": [0xFF, 0x80, 0x00, 0x01],
-                    "name": "dimmer",
-                }
-            ]
-        },
-    )
+    assert await async_setup_component(hass, LIGHT_DOMAIN, LIGHT_CONFIG)
     await hass.async_block_till_done()
 
     await receive_telegram(
@@ -85,7 +85,7 @@ async def test_dimmer_status(
 
     state = hass.states.get("light.dimmer")
     assert state.state == STATE_ON
-    assert state.attributes[ATTR_BRIGHTNESS] == 128
+    assert state.attributes[LightEntityStateAttribute.BRIGHTNESS] == 128
 
 
 def _yaml_config(**light: Any) -> dict[str, Any]:
@@ -425,13 +425,13 @@ async def test_yaml_light_of_stored_device(
     await hass.async_block_till_done()
     state = hass.states.get("light.dimmer")
     assert state.state == STATE_ON
-    assert state.attributes[ATTR_BRIGHTNESS] == 128
+    assert state.attributes[LightEntityStateAttribute.BRIGHTNESS] == 128
 
     await _turn_off(hass, "light.dimmer")
     await hass.async_block_till_done()
 
     packet = mock_gateway.send_esp3_packet.call_args.args[0]
-    assert packet.data == bytes.fromhex("a502000109ff80000100")
+    assert packet.data == bytes.fromhex("a502000108ff80000100")
     assert not packet.optional
     assert hass.states.get("light.dimmer").state == STATE_OFF
     # the library does not decode the device, so it is not asked to send either
@@ -493,7 +493,9 @@ async def test_dimmer_is_dimmed(
 
     state = hass.states.get("light.living_room")
     assert state.state == STATE_UNKNOWN
-    assert state.attributes[ATTR_SUPPORTED_COLOR_MODES] == [ColorMode.BRIGHTNESS]
+    assert state.attributes[LightEntityCapabilityAttribute.SUPPORTED_COLOR_MODES] == [
+        ColorMode.BRIGHTNESS
+    ]
     # a dimmer takes a speed, not a time, so no transition is offered
     assert state.attributes[ATTR_SUPPORTED_FEATURES] == 0
     assert hass.states.async_entity_ids(LIGHT_DOMAIN) == ["light.living_room"]
@@ -508,7 +510,7 @@ async def test_dimmer_is_dimmed(
     )
     state = hass.states.get("light.living_room")
     assert state.state == STATE_ON
-    assert state.attributes[ATTR_BRIGHTNESS] == 128
+    assert state.attributes[LightEntityStateAttribute.BRIGHTNESS] == 128
 
 
 @pytest.mark.parametrize(
@@ -545,7 +547,12 @@ async def test_dimmer_is_turned_on_with_its_last_brightness(
     assert mock_gateway.send_command.await_args.args[1] == CentralDim(
         dim_value=100, entity_id="light"
     )
-    assert hass.states.get("light.living_room").attributes[ATTR_BRIGHTNESS] == 255
+    assert (
+        hass.states.get("light.living_room").attributes[
+            LightEntityStateAttribute.BRIGHTNESS
+        ]
+        == 255
+    )
 
     await _observe(hass, mock_gateway, "light", {Observable.OUTPUT_VALUE: 30.0})
     await _turn_off(hass, "light.living_room")
@@ -556,7 +563,7 @@ async def test_dimmer_is_turned_on_with_its_last_brightness(
     )
     state = hass.states.get("light.living_room")
     assert state.state == STATE_ON
-    assert state.attributes[ATTR_BRIGHTNESS] == 76
+    assert state.attributes[LightEntityStateAttribute.BRIGHTNESS] == 76
 
 
 async def test_dimmer_is_turned_off(hass: HomeAssistant, mock_gateway: Mock) -> None:
@@ -588,7 +595,7 @@ async def test_dimmer_follows_its_confirmations(
     await _observe(hass, mock_gateway, "light", {Observable.OUTPUT_VALUE: 50.0})
     state = hass.states.get("light.living_room")
     assert state.state == STATE_ON
-    assert state.attributes[ATTR_BRIGHTNESS] == 128
+    assert state.attributes[LightEntityStateAttribute.BRIGHTNESS] == 128
 
     await _observe(hass, mock_gateway, "dimmer_state", {Observable.SWITCH_STATE: False})
     assert hass.states.get("light.living_room").state == STATE_OFF
@@ -598,7 +605,7 @@ async def test_dimmer_follows_its_confirmations(
     await _observe(hass, mock_gateway, "dimmer_state", {Observable.SWITCH_STATE: True})
     state = hass.states.get("light.living_room")
     assert state.state == STATE_ON
-    assert state.attributes[ATTR_BRIGHTNESS] == 128
+    assert state.attributes[LightEntityStateAttribute.BRIGHTNESS] == 128
 
 
 @pytest.mark.parametrize(
@@ -634,7 +641,12 @@ async def test_dimmer_ignores_other_observations(
 
     assert hass.states.get("light.living_room").state == STATE_OFF
     await _observe(hass, mock_gateway, "dimmer_state", {Observable.SWITCH_STATE: True})
-    assert hass.states.get("light.living_room").attributes[ATTR_BRIGHTNESS] == 128
+    assert (
+        hass.states.get("light.living_room").attributes[
+            LightEntityStateAttribute.BRIGHTNESS
+        ]
+        == 128
+    )
 
 
 @pytest.mark.parametrize(
@@ -674,7 +686,11 @@ async def test_failed_command_is_reported(
     ("last_state", "expected_state", "expected_brightness"),
     [
         pytest.param(
-            State("light.living_room", STATE_ON, {ATTR_BRIGHTNESS: 77}),
+            State(
+                "light.living_room",
+                STATE_ON,
+                {LightEntityStateAttribute.BRIGHTNESS: 77},
+            ),
             STATE_ON,
             77,
             id="was_on",
@@ -706,4 +722,46 @@ async def test_dimmer_restores_its_state(
 
     state = hass.states.get("light.living_room")
     assert state.state == expected_state
-    assert state.attributes.get(ATTR_BRIGHTNESS) == expected_brightness
+    assert (
+        state.attributes.get(LightEntityStateAttribute.BRIGHTNESS)
+        == expected_brightness
+    )
+
+
+@pytest.mark.usefixtures("receive_telegram")
+@pytest.mark.parametrize(
+    ("service", "service_data", "expected_data"),
+    [
+        pytest.param(
+            LightService.TURN_ON,
+            {LightServiceArgument.BRIGHTNESS: 128},
+            "a502320109ff80000100",
+            id="turn_on",
+        ),
+        pytest.param(LightService.TURN_OFF, {}, "a502000108ff80000100", id="turn_off"),
+    ],
+)
+async def test_dimmer_command(
+    hass: HomeAssistant,
+    mock_gateway: Mock,
+    service: str,
+    service_data: dict[str, Any],
+    expected_data: str,
+) -> None:
+    """Test that the light sends the dimming command of A5-38-08.
+
+    DB0 bit 0 is the switching command: 1 switches the dimmer on, 0 off.
+    """
+    assert await async_setup_component(hass, LIGHT_DOMAIN, LIGHT_CONFIG)
+    await hass.async_block_till_done()
+
+    await hass.services.async_call(
+        LIGHT_DOMAIN,
+        service,
+        {TargetKey.ENTITY_ID: "light.dimmer", **service_data},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+
+    packet = mock_gateway.send_esp3_packet.call_args.args[0]
+    assert packet.data == bytes.fromhex(expected_data)
