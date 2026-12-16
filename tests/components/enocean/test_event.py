@@ -26,11 +26,11 @@ from homeassistant.components.enocean.const import (
 )
 from homeassistant.components.enocean.event import BUTTON_EVENT_TYPES
 from homeassistant.components.event import (
-    ATTR_EVENT_TYPE,
-    ATTR_EVENT_TYPES,
     DOMAIN as EVENT_DOMAIN,
     ButtonEventType,
     EventDeviceClass,
+    EventEntityCapabilityAttribute,
+    EventEntityStateAttribute,
 )
 from homeassistant.config_entries import (
     ConfigEntryState,
@@ -129,7 +129,7 @@ async def test_button_reports_its_events(
     assert (
         state.attributes[ATTR_FRIENDLY_NAME] == f"Living Room Button {button.upper()}"
     )
-    assert state.attributes[ATTR_EVENT_TYPES] == [
+    assert state.attributes[EventEntityCapabilityAttribute.EVENT_TYPES] == [
         ButtonEventType.PRESS_START,
         ButtonEventType.SINGLE_PRESS,
         ButtonEventType.LONG_PRESS_START,
@@ -144,7 +144,10 @@ async def test_button_reports_its_events(
     state = hass.states.get(entity_id)
     assert state is not None
     assert state.state != STATE_UNKNOWN
-    assert state.attributes[ATTR_EVENT_TYPE] == ButtonEventType.PRESS_START
+    assert (
+        state.attributes[EventEntityStateAttribute.EVENT_TYPE]
+        == ButtonEventType.PRESS_START
+    )
     # the other buttons were not pressed
     assert [
         hass.states.get(other).state for other in BUTTONS if other != entity_id
@@ -170,7 +173,7 @@ async def test_event_types(
 
     state = hass.states.get("event.living_room_button_b0")
     assert state is not None
-    assert state.attributes[ATTR_EVENT_TYPE] == event_type
+    assert state.attributes[EventEntityStateAttribute.EVENT_TYPE] == event_type
 
 
 def test_every_event_of_the_library_has_an_event_type() -> None:
@@ -219,9 +222,10 @@ async def test_buttons_belong_to_a_device(
     config_entry = await _setup_rocker_switch(hass)
 
     (subentry_id,) = config_entry.subentries
-    (device,) = dr.async_entries_for_config_entry(
-        device_registry, config_entry.entry_id
+    device = device_registry.async_get_device_by_identifier(
+        (DOMAIN, DEVICE_ADDRESS), config_entry.entry_id
     )
+    assert device is not None
     assert device.identifiers == {(DOMAIN, DEVICE_ADDRESS)}
     assert device.name == "Living Room"
     assert device.model == "Light and blind control – application style 1"
@@ -256,9 +260,10 @@ async def test_rocker_switch_from_yaml_has_its_binary_sensor_as_well(
     ]
     assert sorted(hass.states.async_entity_ids(EVENT_DOMAIN)) == BUTTONS
     # the buttons are a device; the binary sensor keeps its name and stays out of it
-    (device,) = dr.async_entries_for_config_entry(
-        device_registry, config_entry.entry_id
+    device = device_registry.async_get_device_by_identifier(
+        (DOMAIN, DEVICE_ADDRESS), config_entry.entry_id
     )
+    assert device is not None
     assert (
         sorted(
             entity.entity_id
@@ -277,7 +282,10 @@ async def test_rocker_switch_from_yaml_has_its_binary_sensor_as_well(
     ]
     state = hass.states.get("event.living_room_button_b0")
     assert state is not None
-    assert state.attributes[ATTR_EVENT_TYPE] == ButtonEventType.PRESS_START
+    assert (
+        state.attributes[EventEntityStateAttribute.EVENT_TYPE]
+        == ButtonEventType.PRESS_START
+    )
 
 
 async def test_event_follows_the_gateway_connection(
@@ -392,7 +400,10 @@ async def test_reloading_the_entry_keeps_the_buttons(
     await _observe(hass, mock_gateway, "a0", "clicked")
     state = hass.states.get("event.living_room_button_a0")
     assert state is not None
-    assert state.attributes[ATTR_EVENT_TYPE] == ButtonEventType.SINGLE_PRESS
+    assert (
+        state.attributes[EventEntityStateAttribute.EVENT_TYPE]
+        == ButtonEventType.SINGLE_PRESS
+    )
 
 
 async def test_renaming_a_device_renames_its_buttons(
@@ -405,9 +416,10 @@ async def test_renaming_a_device_renames_its_buttons(
     hass.config_entries.async_update_subentry(config_entry, subentry, title="Hall")
     await hass.async_block_till_done()
 
-    (device,) = dr.async_entries_for_config_entry(
-        device_registry, config_entry.entry_id
+    device = device_registry.async_get_device_by_identifier(
+        (DOMAIN, DEVICE_ADDRESS), config_entry.entry_id
     )
+    assert device is not None
     assert device.name == "Hall"
     assert sorted(
         state.attributes[ATTR_FRIENDLY_NAME]
@@ -436,7 +448,13 @@ async def test_removing_a_device_removes_its_buttons(
 
     assert not hass.states.async_entity_ids(EVENT_DOMAIN)
     assert not er.async_entries_for_config_entry(entity_registry, config_entry.entry_id)
-    assert not dr.async_entries_for_config_entry(device_registry, config_entry.entry_id)
+    # only the device of the dongle is left
+    assert [
+        device.identifiers
+        for device in dr.async_entries_for_config_entry(
+            device_registry, config_entry.entry_id
+        )
+    ] == [{(DOMAIN, config_entry.entry_id)}]
     mock_gateway.remove_device.assert_called_once_with(EURID(DEVICE_ADDRESS))
     assert mock_gateway.start.call_count == 1
     mock_gateway.stop.assert_not_called()
