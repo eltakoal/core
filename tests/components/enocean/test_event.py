@@ -25,10 +25,10 @@ from homeassistant.components.enocean.const import (
 )
 from homeassistant.components.enocean.event import BUTTON_EVENT_TYPES
 from homeassistant.components.event import (
-    ATTR_EVENT_TYPE,
-    ATTR_EVENT_TYPES,
     DOMAIN as EVENT_DOMAIN,
     ButtonEventType,
+    EventEntityCapabilityAttribute,
+    EventEntityStateAttribute,
 )
 from homeassistant.config_entries import ConfigSubentryData
 from homeassistant.const import (
@@ -116,7 +116,7 @@ async def test_rocker_button_reports_its_events(
     state = hass.states.get(entity_id)
     assert state.state == STATE_UNKNOWN
     assert state.attributes[ATTR_DEVICE_CLASS] == "button"
-    assert state.attributes[ATTR_EVENT_TYPES] == [
+    assert state.attributes[EventEntityCapabilityAttribute.EVENT_TYPES] == [
         ButtonEventType.PRESS_START,
         ButtonEventType.SINGLE_PRESS,
         ButtonEventType.LONG_PRESS_START,
@@ -130,7 +130,10 @@ async def test_rocker_button_reports_its_events(
 
     state = hass.states.get(entity_id)
     assert state.state != STATE_UNKNOWN
-    assert state.attributes[ATTR_EVENT_TYPE] == ButtonEventType.PRESS_START
+    assert (
+        state.attributes[EventEntityStateAttribute.EVENT_TYPE]
+        == ButtonEventType.PRESS_START
+    )
     # the other buttons were not pressed
     assert [
         hass.states.get(other).state for other in ROCKER_BUTTONS if other != entity_id
@@ -155,7 +158,7 @@ async def test_event_types(
     await _observe(hass, mock_gateway, "b0", event)
 
     state = hass.states.get("event.living_room_button_b0")
-    assert state.attributes[ATTR_EVENT_TYPE] == event_type
+    assert state.attributes[EventEntityStateAttribute.EVENT_TYPE] == event_type
 
 
 def test_every_event_of_the_library_has_an_event_type() -> None:
@@ -187,8 +190,10 @@ async def test_pushbutton_is_named_after_its_device(
 
     await _observe(hass, mock_gateway, "button", "clicked")
 
-    assert hass.states.get("event.living_room").attributes[ATTR_EVENT_TYPE] == (
-        ButtonEventType.SINGLE_PRESS
+    state = hass.states.get("event.living_room")
+    assert (
+        state.attributes[EventEntityStateAttribute.EVENT_TYPE]
+        == ButtonEventType.SINGLE_PRESS
     )
 
 
@@ -218,9 +223,10 @@ async def test_rocker_switch_from_yaml_has_its_binary_sensor_as_well(
         signal_entities=[],
     )
     # the buttons are a device; the binary sensor keeps its name and stays out of it
-    (device,) = dr.async_entries_for_config_entry(
-        device_registry, config_entry.entry_id
+    device = device_registry.async_get_device_by_identifier(
+        (DOMAIN, DEVICE_ADDRESS), config_entry.entry_id
     )
+    assert device is not None
     assert device.name == "Living Room"
     assert (
         sorted(
@@ -239,7 +245,10 @@ async def test_rocker_switch_from_yaml_has_its_binary_sensor_as_well(
         {"id": [0xDE, 0xAD, 0xBE, 0xEF], "pushed": 1, "which": 0, "onoff": 0}
     ]
     state = hass.states.get("event.living_room_button_b0")
-    assert state.attributes[ATTR_EVENT_TYPE] == ButtonEventType.PRESS_START
+    assert (
+        state.attributes[EventEntityStateAttribute.EVENT_TYPE]
+        == ButtonEventType.PRESS_START
+    )
 
 
 @pytest.mark.parametrize(

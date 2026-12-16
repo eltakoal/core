@@ -4,14 +4,7 @@ from collections.abc import Generator, Iterable
 from typing import Final
 from unittest.mock import Mock, PropertyMock, patch
 
-from enocean_async import (
-    EURID,
-    BaseAddress,
-    DeviceAddress,
-    DeviceType,
-    Gateway,
-    SenderAddress,
-)
+from enocean_async import BaseAddress, DeviceAddress, DeviceType, Gateway, SenderAddress
 from enocean_async.gateway import SendResult
 from enocean_async.protocol.erp1.telegram import ERP1Telegram
 from enocean_async.protocol.esp3.response import ResponseTelegram
@@ -22,14 +15,13 @@ from homeassistant.components.enocean.const import DOMAIN
 from homeassistant.const import CONF_DEVICE
 from homeassistant.core import HomeAssistant
 
-from . import GATEWAY_VERSION_INFO, TelegramReceiver
+from . import GATEWAY_EURID, GATEWAY_VERSION_INFO, TelegramReceiver
 
 ENTRY_CONFIG: Final[dict[str, str]] = {
     CONF_DEVICE: "/dev/ttyUSB0",
 }
 
-# The addresses of the mocked dongle
-GATEWAY_EURID: Final = EURID("05:00:00:01")
+# The base ID of the mocked dongle; its own address is GATEWAY_EURID
 GATEWAY_BASE_ID: Final = BaseAddress("FF:80:00:00")
 
 

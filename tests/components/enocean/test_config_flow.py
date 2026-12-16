@@ -66,7 +66,7 @@ from homeassistant.data_entry_flow import FlowResultType, InvalidData
 from homeassistant.helpers.service_info.usb import UsbServiceInfo
 from homeassistant.setup import async_setup_component
 
-from .conftest import GATEWAY_EURID
+from . import GATEWAY_EURID
 
 DETECT_METHOD = "homeassistant.components.enocean.config_flow.detect_serial_protocol"
 GLOB_METHOD = "homeassistant.components.enocean.config_flow.glob.glob"
